@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- filename: index.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackFlow — Carrera 132 layout planner</title>
+<meta name="description" content="Plan Carrera DIGITAL 132 / 124 / Evolution slot-car layouts to scale: parts library with your inventory, trace-to-track fitting, and a random layout generator.">
+<link rel="stylesheet" href="css/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1e22'/%3E%3Cpath d='M9 9h14a5 5 0 0 1 0 10h-6a3 3 0 0 0 0 6h-8a5 5 0 0 1 0-10h6a3 3 0 0 0 0-6z' fill='none' stroke='%23e0592a' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand" aria-label="TrackFlow">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#262a30"/><path d="M9 9h14a5 5 0 0 1 0 10h-6a3 3 0 0 0 0 6h-8a5 5 0 0 1 0-10h6a3 3 0 0 0 0-6z" fill="none" stroke="#e0592a" stroke-width="2.6" stroke-linejoin="round"/></svg>
+    TrackFlow <small>Carrera 132</small>
+  </div>
+  <nav class="menus" id="menus" aria-label="Main menu"></nav>
+  <input class="projname" id="projName" aria-label="Layout name" spellcheck="false">
+  <span class="savestate" id="saveState">Not saved</span>
+  <a class="issueslink" href="https://github.com/meistro57/TrackFlow/issues" target="_blank" rel="noopener" title="TrackFlow issues on GitHub">Issues</a>
+  <button class="verlink" id="appVersion" type="button" title="What's new in this version" aria-haspopup="dialog">v</button>
+  <div class="tb-spacer"></div>
+  <button class="tbtn" id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+  <button class="tbtn" id="btnRedo" title="Redo (Ctrl+Y)" aria-label="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+  <button class="codechip" id="loopChip" title="Layout checks"><i class="dot"></i><span id="loopChipTxt">Open</span></button>
+  <button class="pricechip tbtn" id="lenChip" title="Lap length and parts"><b id="tbLen">0'-0"</b><span id="tbPcs">0 pieces</span></button>
+  <button class="btn primary" id="btnExport"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span class="lbl">Export</span></button>
+</header>
+
+<main class="app" id="app">
+  <aside class="pane wizard" aria-label="Tools">
+    <div class="ptabs" id="ptabs" role="tablist"></div>
+    <div class="step-head" id="paneHead"></div>
+    <div class="step-body" id="paneBody"></div>
+  </aside>
+
+  <section class="stage" aria-label="Plan view">
+    <div class="stage-bar">
+      <div class="pill" role="group" aria-label="Tool" id="modePill">
+        <button data-mode="select" aria-pressed="true" title="Select pieces, drag to pan (V)"><svg class="i" viewBox="0 0 24 24"><path d="m5 3 14 8-6 2-2 6z"/></svg><span class="lbl">Select</span></button>
+        <button data-mode="move" aria-pressed="false" title="Drag the whole layout (M)"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3 9 6M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><span class="lbl">Move</span></button>
+        <button data-mode="trace" aria-pressed="false" title="Draw a trace to fit track to (T)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20c3-1 4-6 8-7s5 3 8 1"/><path d="m14 4 6 6-3 3-6-6z"/></svg><span class="lbl">Trace</span></button>
+      </div>
+      <div class="pill" role="group" aria-label="Layout" id="layPill">
+        <button data-act="rotl" title="Rotate layout 15° left">⟲</button>
+        <button data-act="rotr" title="Rotate layout 15° right">⟳</button>
+        <button data-act="center" title="Center layout on the table">Center</button>
+        <button data-act="fit" title="Zoom to fit (F)">Fit</button>
+      </div>
+      <div class="pill" role="group" aria-label="Show">
+        <button data-show="grid" aria-pressed="true" title="Grid">Grid</button>
+        <button data-show="arrows" aria-pressed="true" title="Direction arrows">Arrows</button>
+      </div>
+    </div>
+    <div class="views"><div class="view plan" id="view2d"></div></div>
+    <div class="stage-foot">
+      <div class="selinfo" id="selInfo" hidden></div>
+      <div class="hint" id="viewHint">Drag to pan · scroll or pinch to zoom · double-click a curve to flip it</div>
+    </div>
+  </section>
+
+  <aside class="pane summary" id="summary" aria-label="Layout summary"></aside>
+</main>
+
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="printRoot"></div>
+<noscript><p style="padding:20px">TrackFlow needs JavaScript.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

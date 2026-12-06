@@ -1,0 +1,14 @@
+{
+  "name": "trackflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TrackFlow — Carrera DIGITAL 132 slot-car layout planner (static web app for GitHub Pages). Tests use Node's built-in runner; no dependencies.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "serve": "python3 serve.py"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

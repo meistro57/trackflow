@@ -1,0 +1,16 @@
+# TrackFlow changelog
+
+All notable changes. Versions follow semantic versioning (see `js/version.js`).
+
+## [1.0.0] - 2026-12-05
+
+### Added
+- To-scale plan of Carrera DIGITAL 132 / 124 / EVOLUTION track on a sized table, with grid, lanes, joints, direction arrows and start/finish line.
+- Parts library: straights (1/1, 1/3, 1/4), curves R1–R4 (1/30°, 1/60°, 2/30°, 3/30°, 4/15°), high-banked curves, Control Unit straight, lane changes (left, right, double), pit lane.
+- Inventory with used / owned counts on every part, starter-set preset, unlimited planning mode, custom parts, shelf import/export.
+- Trace & fit: draw a path (or trace over a scaled photo) and the fitter picks a chain of real pieces, then tries to shut the loop.
+- Random generator: 2/3/4-fold symmetric loops that always close, plus freeform; respects inventory and table size; drops in Control Unit, lane changes and pit lanes; alternatives strip; reproducible seeds.
+- Checks: loop closure, self-overlap, off-table, inventory shortages, Control Unit / lane change / pit lane sanity.
+- Summary: lap length per lane, footprint, table use, parts used, shopping list in retail packs.
+- Export: SVG, PNG, parts CSV, layout JSON, print sheet. Undo/redo, autosave, saved layouts list.
+- Feet-inches (1/16") or metric display.
