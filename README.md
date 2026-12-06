@@ -1,25 +1,79 @@
-# TrackFlow
+<div align="center">
 
-**Carrera DIGITAL 132 layout planner** — same family as [RailFlow](https://github.com/meistro57/RailFlow) and [StairFlow](https://github.com/meistro57/StairFlow). A static web app that runs on GitHub Pages: no server, no build step, no dependencies.
+# 🏁 TrackFlow
 
-- **Build** — snap real Carrera pieces together on a to-scale table. Every part shows *used / owned* from your shelf.
-- **Trace & fit** — sketch the shape you want (or trace over a scaled photo of your room or a layout you like) and TrackFlow picks the pieces that follow it, then works the last few pieces to close the loop.
-- **Generate** — random closed loops sized to your table, built only from what you own, with the Control Unit, lane changes and pit lane dropped into the straights.
-- **Checks** — loop closure, track running over itself, hanging off the table, inventory shortages, missing Control Unit.
-- **Summary** — lap length per lane, footprint, table use, parts used, and a *To buy* list in retail pack sizes.
+### DESIGN THE CIRCUIT. BUILD THE TRACK. RACE THE RESULT.
 
-## Run it
+**An inventory-aware Carrera DIGITAL 132 layout planner built for slot-car enthusiasts.**
 
-GitHub Pages: push to `main` and the workflow in `.github/workflows/pages.yml` tests and publishes the site. One-time: **Settings › Pages › Source: GitHub Actions**.
+[![Launch TrackFlow](https://img.shields.io/badge/LAUNCH-TRACKFLOW-e53935?style=for-the-badge&logo=githubpages&logoColor=white)](https://meistro57.github.io/trackflow/)
 
-Locally (browsers block ES modules from `file://`):
+[![Version](https://img.shields.io/github/package-json/v/meistro57/trackflow?style=flat-square&label=version&color=e53935)](https://github.com/meistro57/trackflow/blob/main/package.json)
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![Stack](https://img.shields.io/badge/stack-vanilla%20JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)](https://github.com/meistro57/trackflow)
+[![Dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen?style=flat-square)](package.json)
+
+[Open the app](https://meistro57.github.io/trackflow/) · [Report an issue](https://github.com/meistro57/trackflow/issues) · [Changelog](CHANGELOG.md)
+
+</div>
+
+---
+
+## From a box of track to a race-ready plan
+
+You've got a pile of Carrera pieces, a table, and an idea for a great circuit. The trouble is figuring out whether it fits, whether the ends meet, and whether you actually own enough of the right pieces.
+
+**TrackFlow brings the geometry, inventory and layout together in one browser-based workspace.** Design with real track dimensions, sketch a circuit and let the fitter find matching pieces, or generate layouts from your existing collection.
+
+No account. No backend. No build step. No runtime dependencies.
+
+## Choose your starting grid
+
+| Mode | What it does |
+| :--- | :--- |
+| **🧩 Build** | Snap real Carrera pieces together on a scaled table. See used versus owned counts for every part. |
+| **✏️ Trace & fit** | Sketch your desired circuit or trace over a scaled photo. TrackFlow selects matching pieces and attempts to close the loop. |
+| **🎲 Generate** | Explore random closed layouts sized to your table using your inventory, with Control Unit, lane changes and pit lane placement. |
+
+## More than a drawing tool
+
+| Capability | Benefit |
+| :--- | :--- |
+| **Inventory shelf** | Track your collection and identify shortages before building. |
+| **Geometry checks** | Check closure, overlaps, table boundaries, inventory shortages and missing Control Unit. |
+| **Circuit statistics** | See lap length per lane, footprint, table utilisation and parts used. |
+| **Shopping list** | Calculate missing pieces in retail pack sizes. |
+| **Custom parts** | Add straight lengths or curved geometry to extend the catalogue. |
+| **Engineering units** | Work in metric or feet and inches to 1/16". |
+| **Portable layouts** | Export and import layouts and inventory independently. |
+
+## Get on track
+
+1. [Launch TrackFlow in your browser.](https://meistro57.github.io/trackflow/)
+2. Enter your table dimensions and populate your inventory.
+3. Build, trace or generate a circuit.
+4. Review the geometry checks and parts summary.
+5. Export your design or use the shopping list to plan your build.
+
+Your layouts and inventory are stored locally in your browser. Use **Export › Layout file** and **File › Import layout file** to move a design; use **Inventory › Export shelf / Import shelf** to transfer your parts counts. Export backups before clearing browser data.
+
+## Run locally
 
 ```bash
-python3 serve.py          # http://localhost:8093
-npm test                  # Node 18+, no installs
+git clone https://github.com/meistro57/trackflow.git
+cd trackflow
+python3 serve.py
 ```
 
-Everything saves in the browser (localStorage). Move layouts with **Export › Layout file** and **File › Import layout file**; move your parts counts with **Inventory › Export shelf / Import shelf**.
+Open **http://localhost:8093**. Browsers restrict ES modules opened with `file://`, so use the local server rather than opening the HTML file directly.
+
+Run the offline test suite with Node.js 18 or newer:
+
+```bash
+npm test
+```
+
+No npm dependency installation is required. GitHub Pages deployment uses `.github/workflows/pages.yml` to test and publish pushes to `main`. For a new fork, select **Settings › Pages › Source: GitHub Actions**.
 
 ## Part data
 
@@ -49,6 +103,32 @@ A loop counts as **closed** within 10 mm and 2°, and **nearly closed** within 3
 
 See `AGENTS.md` for the code map and conventions.
 
+## Built in the Flow family
+
+Different projects, one engineering philosophy: make geometry useful, make constraints visible, and make the tool easy to use.
+
+| Project | Focus |
+| :--- | :--- |
+| [RailFlow](https://github.com/meistro57/RailFlow) | Railing design |
+| [StairFlow](https://github.com/meistro57/StairFlow) | Stair design |
+| **TrackFlow** | Slot-car circuit planning |
+
+## Feedback & contributions
+
+Found a missing part, a geometry problem, or an idea for the next release? [Open a GitHub issue](https://github.com/meistro57/trackflow/issues). Include the app version, relevant part numbers or dimensions, and an exported layout where useful.
+
+The current catalogue targets Carrera's shared DIGITAL 132 / DIGITAL 124 / EVOLUTION geometry. Custom parts and planning checks are not a substitute for measuring actual pieces and confirming physical fit, especially with older track systems and special pieces.
+
 ## License
 
 MIT. Barlow fonts under the SIL Open Font License (`fonts/OFL-LICENSE.txt`). Carrera is a trademark of Carrera Toys GmbH; TrackFlow is an unofficial fan tool.
+
+---
+
+<div align="center">
+
+**Designed for the workbench. Built for the starting grid.**
+
+[🏁 Launch TrackFlow](https://meistro57.github.io/trackflow/)
+
+</div>
