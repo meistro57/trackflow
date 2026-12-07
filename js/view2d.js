@@ -7,14 +7,14 @@
 // reads the same in light and dark themes and in exports.
 
 import { piecePolygon, offsetPt } from './geometry.js';
-import { TRACK_W, LANE_OFF } from './parts.js';
+import { TRACK_W, LANE_OFF, BORDER_W } from './parts.js';
 import { len, getUnits, esc } from './util.js';
 
 export const PAL = {
   board: '#e3e8df', boardEdge: '#7f8b7b', grid: '#cfd6ca', gridMajor: '#b5c0b0', label: '#4f5761',
   track: '#2d3137', banked: '#3d3646', edge: '#f2f3f4', slot: '#8f99a4', joint: '#5a616a',
   cu: '#e0592a', lc: '#4a8fd6', pit: '#6f7a83', pitFill: '#454b52', overlap: '#d83a3a', off: '#e0a64a',
-  sel: '#2b9bf0', trace: '#e0592a', arrow: 'rgba(255,255,255,.5)', outside: '#eef0f2',
+  sel: '#2b9bf0', deck: '#4a5059', curb: '#d6342c', trace: '#e0592a', arrow: 'rgba(255,255,255,.5)', outside: '#eef0f2',
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -73,34 +73,66 @@ export function drawPlan(ctx) {
     out.push(`<path d="${pathOf(slot, X, Y, false)}" fill="none" stroke="${PAL.slot}" stroke-width="${Math.max(1, 5 * s)}" pointer-events="none"/>`);
   }
 
-  // track bands
-  for (const pl of placed) {
-    const over = model.overlaps?.has(pl.i), off = model.offTable?.has(pl.i);
-    const fill = over ? PAL.overlap : pl.part.banked ? PAL.banked : PAL.track;
-    out.push(`<path data-i="${pl.i}" class="pc" d="${pathOf(piecePolygon(pl.pts), X, Y)}" fill="${fill}" stroke="${off ? PAL.off : PAL.edge}" stroke-width="${off ? 2.5 : 1}"${off ? ' stroke-dasharray="6 4"' : ''}/>`);
+  // shoulders (red/white curbs) under everything
+  if (!opts.thumb) for (const pl of placed) {
+    for (const [on, sg] of [[pl.bL, 1], [pl.bR, -1]]) {
+      if (!on) continue;
+      const d = pathOf(pl.pts.map((q) => offsetPt(q, sg * (half + BORDER_W / 2))), X, Y, false);
+      out.push(`<path d="${d}" fill="none" stroke="#f4f4f4" stroke-width="${r1(Math.max(2, BORDER_W * s))}" pointer-events="none"/>`);
+      out.push(`<path d="${d}" fill="none" stroke="${PAL.curb}" stroke-width="${r1(Math.max(2, BORDER_W * s))}" stroke-dasharray="${r1(Math.max(2, 40 * s))}" pointer-events="none"/>`);
+    }
   }
-  // specials, slots, joints, arrows
+
+  // track pieces, lowest deck first so bridges draw over the track below
+  const order = placed.map((pl, k) => ({ pl, k, z: Math.max(pl.z0 || 0, pl.z1 || 0) })).sort((p, q) => p.z - q.z || p.k - q.k).map((o) => o.pl);
   const sw = Math.max(1, 5 * s);
-  for (const pl of placed) {
+  const bump = (f) => Math.pow(Math.sin(Math.PI * f), 2);
+  for (const pl of order) {
+    const over = model.overlaps?.has(pl.i), off = model.offTable?.has(pl.i);
+    const up = Math.max(pl.z0 || 0, pl.z1 || 0) > 0.01;
     const sp = pl.part.special;
+    const poly = piecePolygon(pl.pts);
+    if (up && !opts.thumb) {
+      const dz = 10 * Math.max(pl.z0, pl.z1);
+      out.push(`<path d="${pathOf(poly, (x) => X(x) + dz, (y) => Y(y) + dz)}" fill="rgba(0,0,0,.28)" pointer-events="none"/>`);
+    }
+    const fill = over ? PAL.overlap : up ? PAL.deck : pl.part.banked ? PAL.banked : PAL.track;
+    out.push(`<path data-i="${pl.i}" class="pc" d="${pathOf(poly, X, Y)}" fill="${fill}" stroke="${off ? PAL.off : PAL.edge}" stroke-width="${off ? 2.5 : 1}"${off ? ' stroke-dasharray="6 4"' : ''}/>`);
     if (sp === 'cu') {
       const a = pl.pts[0], b = pl.pts[pl.pts.length - 1];
       const box = [offsetPt(a, half - 6), offsetPt(b, half - 6), offsetPt(b, half - 52), offsetPt(a, half - 52)];
       out.push(`<path d="${pathOf(box, X, Y)}" fill="${PAL.cu}" opacity=".85" pointer-events="none"/>`);
     }
-    if (sp === 'lc') {
-      const n = pl.pts.length - 1;
-      const a = pl.pts[Math.round(n * 0.2)], b = pl.pts[Math.round(n * 0.8)];
-      const lines = pl.part.lc === 'X' ? [[LANE_OFF, -LANE_OFF], [-LANE_OFF, LANE_OFF]] : pl.part.lc === 'L' ? [[-LANE_OFF, LANE_OFF]] : [[LANE_OFF, -LANE_OFF]];
-      for (const [o1, o2] of lines) { const p1 = offsetPt(a, o1), p2 = offsetPt(b, o2); out.push(`<line x1="${r1(X(p1[0]))}" y1="${r1(Y(p1[1]))}" x2="${r1(X(p2[0]))}" y2="${r1(Y(p2[1]))}" stroke="${PAL.lc}" stroke-width="${Math.max(1.4, 9 * s)}" stroke-linecap="round" pointer-events="none"/>`); }
-    }
-    if (!opts.thumb) for (const o of [LANE_OFF, -LANE_OFF]) out.push(`<path d="${pathOf(pl.pts.map((q) => offsetPt(q, o)), X, Y, false)}" fill="none" stroke="${PAL.slot}" stroke-width="${sw}" pointer-events="none"/>`);
+    // lane slots: chicanes and hairpins pinch the lanes together
+    const n = pl.pts.length - 1;
+    const pinch = sp === 'chicane' ? 0.7 : sp === 'hairpin' ? 0.75 : 0;
+    if (!opts.thumb) for (const o of [LANE_OFF, -LANE_OFF]) out.push(`<path d="${pathOf(pl.pts.map((q, k) => offsetPt(q, o * (1 - pinch * bump(k / n)))), X, Y, false)}" fill="none" stroke="${PAL.slot}" stroke-width="${sw}" pointer-events="none"/>`);
     else out.push(`<path d="${pathOf(pl.pts.map((q) => [q.x, q.y]), X, Y, false)}" fill="none" stroke="${PAL.slot}" stroke-width="1" pointer-events="none"/>`);
+    if (sp === 'lc') {
+      // crossover slot(s): from one lane to the other between 20% and 80% of the piece
+      const ins = (pl.part.turn || 'L') === 'L' ? 1 : -1;
+      const pairs = pl.part.lc === 'X' ? [[1, -1], [-1, 1]] : pl.part.lc === 'L' ? [[-1, 1]] : pl.part.lc === 'R' ? [[1, -1]] : pl.part.lc === 'IO' ? [[ins, -ins]] : [[-ins, ins]];
+      const k0 = Math.round(n * 0.2), k1 = Math.max(k0 + 1, Math.round(n * 0.8));
+      for (const [o1, o2] of pairs) {
+        const pts = [];
+        for (let k = k0; k <= k1; k++) { const f = (k - k0) / (k1 - k0), e = f * f * (3 - 2 * f); pts.push(offsetPt(pl.pts[k], LANE_OFF * (o1 + (o2 - o1) * e))); }
+        out.push(`<path d="${pathOf(pts, X, Y, false)}" fill="none" stroke="${PAL.lc}" stroke-width="${Math.max(1.4, 9 * s)}" stroke-linecap="round" pointer-events="none"/>`);
+      }
+    }
+    if (pl.part.ramp && !opts.thumb) {
+      // chevrons point uphill
+      const upDir = pl.dir !== 'D';
+      for (const f of [0.3, 0.7]) {
+        const m = pl.pts[Math.round(n * f)], h = upDir ? m.h : m.h + Math.PI, k = Math.max(5, 70 * s);
+        const P = (ang, r) => `${r1(X(m.x) + Math.cos(-(h + ang)) * r)} ${r1(Y(m.y) + Math.sin(-(h + ang)) * r)}`;
+        out.push(`<path d="M${P(2.4, k)}L${P(0, k * .7)}L${P(-2.4, k)}" fill="none" stroke="${PAL.off}" stroke-width="${Math.max(1.5, 10 * s)}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`);
+      }
+    }
     if (!opts.thumb) {
       const a = pl.pts[0], j1 = offsetPt(a, half), j2 = offsetPt(a, -half);
       out.push(`<line x1="${r1(X(j1[0]))}" y1="${r1(Y(j1[1]))}" x2="${r1(X(j2[0]))}" y2="${r1(Y(j2[1]))}" stroke="${PAL.joint}" stroke-width="1" pointer-events="none"/>`);
     }
-    if (opts.arrows !== false && !opts.thumb && s > 0.05) {
+    if (opts.arrows !== false && !opts.thumb && s > 0.05 && !pl.part.ramp) {
       const m = pl.pts[Math.floor(pl.pts.length / 2)];
       const k = Math.min(16, 40 * s);
       const tip = [X(m.x) + Math.cos(-m.h) * k * .6, Y(m.y) + Math.sin(-m.h) * k * .6];
@@ -122,12 +154,13 @@ export function drawPlan(ctx) {
   }
 
   // selection + gap + cursor
-  if (sel != null && placed[sel] && !opts.thumb) out.push(`<path d="${pathOf(piecePolygon(placed[sel].pts), X, Y)}" fill="${PAL.sel}" fill-opacity=".18" stroke="${PAL.sel}" stroke-width="3" pointer-events="none"/>`);
+  const selPl = sel != null ? placed.find((p) => p.i === sel) : null;
+  if (selPl && !opts.thumb) out.push(`<path d="${pathOf(piecePolygon(selPl.pts), X, Y)}" fill="${PAL.sel}" fill-opacity=".18" stroke="${PAL.sel}" stroke-width="3" pointer-events="none"/>`);
   if (placed.length && model.closure && !model.closure.closed && !opts.thumb) {
     out.push(`<line x1="${r1(X(model.end.x))}" y1="${r1(Y(model.end.y))}" x2="${r1(X(model.start.x))}" y2="${r1(Y(model.start.y))}" stroke="${PAL.overlap}" stroke-width="2" stroke-dasharray="5 5" pointer-events="none"/>`);
   }
   if (opts.cursor && model) {
-    const p = sel != null && placed[sel] ? placed[sel].b : model.end;
+    const p = selPl ? selPl.b : model.end;
     const k = 13;
     const tip = [X(p.x) + Math.cos(-p.h) * k * 1.3, Y(p.y) + Math.sin(-p.h) * k * 1.3];
     const b1 = [X(p.x) + Math.cos(-p.h + Math.PI / 2) * k * .8, Y(p.y) + Math.sin(-p.h + Math.PI / 2) * k * .8];

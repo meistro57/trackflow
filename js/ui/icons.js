@@ -40,6 +40,10 @@ export const icon = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" a
 
 /** Little top-down drawing of one part (always drawn turning left). */
 export function partThumb(part, dir = 'L') {
+  if (part.kind === 'border') {
+    const stripes = Array.from({ length: 8 }, (_, k) => `<rect x="${8 + k * 10}" y="24" width="10" height="12" fill="${k % 2 ? '#f4f4f4' : '#d6342c'}"/>`).join('');
+    return `<svg viewBox="0 0 96 60" class="pthumb" aria-hidden="true">${stripes}</svg>`;
+  }
   const pts = samplePiece({ x: 0, y: 0, h: 0 }, part, dir, 25);
   const poly = piecePolygon(pts);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -51,9 +55,15 @@ export function partThumb(part, dir = 'L') {
   const P2 = (a) => a.map(([x, y]) => `${(x * s + ox).toFixed(1)},${(oy - y * s).toFixed(1)}`).join(' ');
   const fill = part.banked ? '#3d3646' : '#2d3137';
   let extra = '';
-  for (const o of [LANE_OFF, -LANE_OFF]) extra += `<polyline points="${P2(pts.map((q) => offsetPt(q, o)))}" fill="none" stroke="#8f99a4" stroke-width="1"/>`;
+  const pinch = part.special === 'chicane' ? 0.7 : part.special === 'hairpin' ? 0.75 : 0, nn = pts.length - 1;
+  for (const o of [LANE_OFF, -LANE_OFF]) extra += `<polyline points="${P2(pts.map((q, k) => offsetPt(q, o * (1 - pinch * Math.sin(Math.PI * k / nn) ** 2))))}" fill="none" stroke="#8f99a4" stroke-width="1"/>`;
   if (part.special === 'cu') extra += `<polyline points="${P2([offsetPt(pts[0], 70), offsetPt(pts[pts.length - 1], 70)])}" stroke="#e0592a" stroke-width="${Math.max(2, 40 * s)}" fill="none"/>`;
-  if (part.special === 'lc') extra += `<polyline points="${P2([offsetPt(pts[Math.round(pts.length * .2)], part.lc === 'L' ? -LANE_OFF : LANE_OFF), offsetPt(pts[Math.round(pts.length * .8)], part.lc === 'L' ? LANE_OFF : -LANE_OFF)])}" stroke="#4a8fd6" stroke-width="2" fill="none"/>`;
+  if (part.special === 'lc' && part.kind === 'compound') {
+    const ins = part.turn === 'R' ? -1 : 1, a = part.lc === 'IO' ? ins : -ins, n = pts.length - 1;
+    const seg = []; for (let k = Math.round(n * .2); k <= Math.round(n * .8); k++) { const f = (k - n * .2) / (n * .6); seg.push(offsetPt(pts[k], LANE_OFF * (a - 2 * a * f))); }
+    extra += `<polyline points="${P2(seg)}" stroke="#4a8fd6" stroke-width="2" fill="none"/>`;
+  } else if (part.special === 'lc') extra += `<polyline points="${P2([offsetPt(pts[Math.round(pts.length * .2)], part.lc === 'L' ? -LANE_OFF : LANE_OFF), offsetPt(pts[Math.round(pts.length * .8)], part.lc === 'L' ? LANE_OFF : -LANE_OFF)])}" stroke="#4a8fd6" stroke-width="2" fill="none"/>`;
+  if (part.ramp) extra += `<polyline points="${P2([offsetPt(pts[Math.round(pts.length * .35)], 60), offsetPt(pts[Math.round(pts.length * .6)], 0), offsetPt(pts[Math.round(pts.length * .35)], -60)])}" stroke="#e0a64a" stroke-width="2.5" fill="none"/>`;
   if (part.special === 'pit') extra += `<polyline points="${P2(pts.map((q, k) => offsetPt(q, -(TRACK_W / 2 + 50 * Math.min(1, Math.min(k, pts.length - 1 - k) / 3)))))}" stroke="#6f7a83" stroke-width="${Math.max(2, 90 * s)}" fill="none"/>`;
   return `<svg viewBox="0 0 ${W} ${H}" class="pthumb" aria-hidden="true"><polygon points="${P2(poly)}" fill="${fill}" stroke="#c9ced4" stroke-width=".8"/>${extra}</svg>`;
 }

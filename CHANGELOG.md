@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semantic versioning (see `js/version.js`).
 
+## [1.1.0] - 2026-12-07
+
+### Added
+- Lane-change curves 30362 / 30363 / 30364 / 30365 (straight + R1 60°; Flip puts the curve first). The generator and fitter can drop them in where a straight meets an R1 60° curve.
+- Hairpin curve 20613, digital chicane 30373 and narrow section 20516, drawn with the lanes pinching together.
+- Crossing ramps 20587 with deck heights: two up and two down make a bridge another track can pass under. New checks for a loop that ends at a different height or dips below the table; pieces up on supports are counted.
+- Shoulders: None / Curves only / All the way on the Build tab. Straight, curve outside/inside, banked 2/30 outside and end pieces are counted from the layout, drawn as red/white curbs, and added to the To buy list.
+- Compound parts in the engine (several segments per piece), with reverse and mirror swapping left/right lane-change curves correctly.
+
+### Fixed
+- A loop that only nearly closes no longer flags its first and last pieces as overlapping.
+
 ## [1.0.0] - 2026-12-05
 
 ### Added

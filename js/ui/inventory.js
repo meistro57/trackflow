@@ -39,7 +39,7 @@ export function openInventory(app) {
       <div class="tbl-wrap"><table class="inv-table"><thead><tr><th></th><th>Part</th><th>Sku</th><th class="n">Pack</th><th class="n">In layout</th><th>Owned</th></tr></thead><tbody>
       ${groups.map(({ g, list }) => `<tr class="grp"><td colspan="6">${esc(g)}</td></tr>` + list.map((p) => `<tr>
         <td>${partThumb(p)}</td>
-        <td><b>${esc(p.name)}</b><br><span class="help" style="margin:0">${p.kind === 'curve' ? `radius ${esc(len(p.r))} · ${p.ang}°` : esc(len(p.len))}${p.banked ? ' · banked' : ''}</span></td>
+        <td><b>${esc(p.name)}</b><br><span class="help" style="margin:0">${p.kind === 'curve' ? `radius ${esc(len(p.r))} · ${p.ang}°` : p.kind === 'border' ? 'shoulder / curb' : p.kind === 'compound' ? esc(p.segs.map((g) => g.kind === 'curve' ? `R1 ${g.ang}°` : len(g.len)).join(' + ')) : esc(len(p.len))}${p.banked ? ' · banked' : ''}${p.ramp ? ' · climbs ½ deck' : ''}</span></td>
         <td><span class="tag">${esc(p.sku)}</span></td>
         <td class="n">${p.pack || 1}</td>
         <td class="n" style="${(used[p.sku] || 0) > (lib.inventory[p.sku] ?? 0) && !lib.unlimited ? 'color:var(--fail);font-weight:700' : ''}">${used[p.sku] || 0}</td>

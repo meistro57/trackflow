@@ -18,6 +18,7 @@ export function newProject() {
     table: { ...DEFAULT_TABLE },
     start: { x: 900, y: 450, h: 0 },
     pieces: [],
+    borders: 'off',
     trace: { pts: [], closed: false },
     bg: { data: '', x: 0, y: 0, w: 3658, h: 0, opacity: 0.5, show: true },
     fit: { skus: BASIC_SKUS.slice(), specials: false },
@@ -36,7 +37,7 @@ export function normalizeProject(p) {
   const fill = (a, b) => { for (const k of Object.keys(a)) { if (b[k] === undefined || b[k] === null) b[k] = deepClone(a[k]); else if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) && typeof b[k] === 'object') fill(a[k], b[k]); } };
   fill(d, p);
   if (!Array.isArray(p.pieces)) p.pieces = [];
-  p.pieces = p.pieces.filter((x) => x && x.sku).map((x) => ({ sku: String(x.sku), dir: x.dir === 'R' ? 'R' : x.dir === 'L' ? 'L' : null, ...(x.flip ? { flip: true } : {}) }));
+  p.pieces = p.pieces.filter((x) => x && x.sku).map((x) => ({ sku: String(x.sku), dir: ['L', 'R', 'U', 'D'].includes(x.dir) ? x.dir : null, ...(x.flip ? { flip: true } : {}) }));
   if (!Array.isArray(p.trace.pts)) p.trace.pts = [];
   return p;
 }

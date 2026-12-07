@@ -91,8 +91,14 @@ Carrera's 1:24 / 1:32 system (DIGITAL 132, DIGITAL 124, EVOLUTION) shares one ge
 | Control Unit straight | 30352 | 345 mm |
 | Lane change left · right · double | 30343 · 30345 · 30347 | 2 parts, 690 mm |
 | Pit lane | 30356 | 1035 mm (replaces 3 straights) |
+| Lane-change curve left in→out · left out→in | 30362 · 30363 | 2 parts: standard straight + R1 60° left |
+| Lane-change curve right in→out · right out→in | 30364 · 30365 | 2 parts: standard straight + R1 60° right |
+| Hairpin curve | 20613 | 3/4 straight + R1 180° + 3/4 straight; lanes pinch at the apex |
+| Digital chicane · narrow section | 30373 · 20516 | 1035 mm · 690 mm straight footprint |
+| Crossing ramp (bridge kit, 4 per pack) | 20587 | 345 mm; each ramp climbs or drops half a deck |
+| Shoulders (counted, not placed) | 20560 · 20588 · 20589 · 20567 · 20561 · 20562 · 20563 · 20568 · 20565 · 20590 · 20551 · 20591 · 20592 · 20593 · 20598 | straight, curve outside/inside, banked 2/30 outside, end pieces |
 
-Track is 198 mm wide with lanes 100 mm apart. Not yet in the catalog: lane-change curves, crossings, chicanes, borders and bridges — add any of them as a **custom part** (straight length, or curve radius + angle) in Inventory.
+Track is 198 mm wide with lanes 100 mm apart. Lane-change curves can be flipped to put the curve first. Two ramps up lift the track one deck; the checker lets track cross under a deck and flags a loop that doesn't come back down. Shoulders are worked out from the layout (*None / Curves only / All the way*) and land on the To buy list. Still not modelled: the four-part chicanes 30350/30351, pit-lane extension 30341 and bridge supports — add anything else as a **custom part** in Inventory.
 
 A loop counts as **closed** within 10 mm and 2°, and **nearly closed** within 30 mm and 4° (joint play).
 

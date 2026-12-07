@@ -2,7 +2,7 @@
 // App wiring: store -> resolveLayout -> plan view, panels, summary, top bar.
 // Exposes the live app as window.trackflow for console poking.
 
-import { partIndex, BASIC_SKUS, UNLIMITED } from './parts.js';
+import { partIndex, BASIC_SKUS, UNLIMITED, dirMode } from './parts.js';
 import { resolveLayout, transformPose, centerStart, rad } from './geometry.js';
 import { fitTrace } from './fit.js';
 import { generateLayout } from './generate.js';
@@ -92,8 +92,14 @@ app.flip = (i = app.sel) => {
   if (i == null) return;
   const pc = store.project.pieces[i]; const part = app.parts.get(pc?.sku);
   if (!part) return;
-  if (part.kind !== 'curve' && part.special !== 'pit') return toast('Only curves (and the pit lane side) flip');
-  store.set((p) => { const x = p.pieces[i]; if (part.kind === 'curve') x.dir = x.dir === 'R' ? 'L' : 'R'; else x.flip = !x.flip; });
+  const mode = dirMode(part);
+  if (!mode && !part.segs && part.special !== 'pit') return toast('Flips: curves, crossing ramps, lane-change curves, pit lane side');
+  store.set((p) => {
+    const x = p.pieces[i];
+    if (mode === 'turn') x.dir = x.dir === 'R' ? 'L' : 'R';
+    else if (mode === 'ramp') x.dir = x.dir === 'D' ? 'U' : 'D';
+    else if (x.flip) delete x.flip; else x.flip = true;
+  });
 };
 app.makeStart = (i = app.sel) => {
   if (i == null || i === 0) return;
@@ -109,7 +115,7 @@ app.center = () => { if (!store.project.pieces.length) return; store.set((p) => 
 app.reverse = () => { if (!store.project.pieces.length) return; store.set((p) => { const r = reverseChain(p.start, p.pieces, app.parts); p.start = r.start; p.pieces = r.pieces; }); app.sel = null; };
 app.mirror = () => {
   if (!store.project.pieces.length) return;
-  store.set((p) => { const r = mirrorChain(p.start, p.pieces); p.pieces = r.pieces; p.start = centerStart(p.start, p.pieces, app.parts, p.table); });
+  store.set((p) => { const r = mirrorChain(p.start, p.pieces, app.parts); p.pieces = r.pieces; p.start = centerStart(p.start, p.pieces, app.parts, p.table); });
 };
 app.clearLayout = async () => {
   if (!store.project.pieces.length) return;
@@ -227,10 +233,13 @@ function selInfo() {
   if (!pl) { el.hidden = true; return; }
   el.hidden = false;
   const p = pl.part;
-  const what = p.kind === 'curve' ? `radius ${len(p.r)} · ${p.ang}° ${pl.dir === 'L' ? 'left' : 'right'}` : len(p.len);
+  const what = p.kind === 'curve' ? `radius ${len(p.r)} · ${p.ang}° ${pl.dir === 'L' ? 'left' : 'right'}`
+    : p.ramp ? `${pl.dir === 'D' ? 'down' : 'up'} · deck ${pl.z0} → ${pl.z1}`
+    : p.segs ? `${len(pl.len)} · ${pl.flip ? 'curve first' : 'straight first'}${p.turn ? '' : ` · ${pl.dir === 'L' ? 'left' : 'right'}`}`
+    : len(p.len) + (pl.z0 > 0 ? ` · on deck ${pl.z0}` : '');
   el.innerHTML = `<b>#${pl.i + 1} ${esc(p.name)}</b> <span class="tag">${esc(p.sku)}</span><br><span style="color:var(--ink-3)">${esc(what)}</span>
     <div class="acts">
-      ${p.kind === 'curve' || p.special === 'pit' ? `<button class="btn small" data-a="flip">${icon('mirror')}Flip</button>` : ''}
+      ${dirMode(p) || p.segs || p.special === 'pit' ? `<button class="btn small" data-a="flip">${icon('mirror')}Flip</button>` : ''}
       ${pl.i ? `<button class="btn small" data-a="start">${icon('flag')}Make start</button>` : ''}
       <button class="btn small danger" data-a="del">${icon('trash')}Remove</button>
       <button class="btn small ghost" data-a="none">Done</button>
@@ -396,8 +405,12 @@ function openPartNotes() {
     <li>Standard straight ${esc(len(345))}; 1/3 = ${esc(len(115))}; 1/4 = ${esc(len(86.25))}.</li>
     <li>Curve centerline radii: R1 ${esc(len(300))}, R2 ${esc(len(500))}, R3 ${esc(len(700))}, R4 ${esc(len(900))}. 1/30 and 1/60 are R1; 2/30, 3/30 and 4/15 step outward.</li>
     <li>Lane changes (30343, 30345) and the double lane change (30347) are two track parts, ${esc(len(690))}. The pit lane (30356) replaces three straights, ${esc(len(1035))}.</li>
+    <li>Lane-change curves (30362–30365) are a standard straight plus an R1 60° curve, the same footprint as a 20509 + 20571. TrackFlow lays them straight-first; <b>Flip</b> puts the curve first.</li>
+    <li>Hairpin (20613): 3/4 straight, three R1 60° bends, 3/4 straight; lanes pinch together at the apex. Digital chicane (30373) is ${esc(len(1035))} and the narrow section (20516) ${esc(len(690))}, both drawn as straights with squeezed lanes.</li>
+    <li>Crossing (20587): four ramp pieces. Each one climbs or drops half a deck, so two up and two down make a hump another track can pass under. Track between ramps rides a deck up; supports are not counted.</li>
+    <li>Shoulders: pick None / Curves only / All the way on the Build tab. Counts follow the curve or straight under them, plus end pieces (20598) wherever a run of curbs stops.</li>
     <li>High-banked curves share the flat curves' footprint; TrackFlow draws them in plan only.</li></ul>
-    <p>Not in the catalog yet: lane-change curves, crossings, chicanes, borders and bridges/ramps. Add any part you have as a <b>custom part</b> in Inventory. Retail pack sizes drive the To buy list — check them against your dealer.</p>
+    <p>Not modelled yet: the four-part chicanes 30350/30351, the pit-lane extension 30341, and bridge supports. Add anything else as a <b>custom part</b> in Inventory. Retail pack sizes drive the To buy list — check them against your dealer.</p>
     <p>Joint play: TrackFlow treats a loop as closed within ${esc(len(10))} and 2°, and “nearly closed” within ${esc(len(30))} and 4°. Real track flexes a little; tighter is better.</p></div>`,
   });
 }

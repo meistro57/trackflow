@@ -3,7 +3,7 @@
 // render() rebuilds the active tab; update() refreshes the live bits (counts,
 // insert point, results) without stealing focus from inputs.
 
-import { GROUPS } from '../parts.js';
+import { GROUPS, dirMode, partLen } from '../parts.js';
 import { esc, len, parseLen, getUnits } from '../util.js';
 import { icon, partThumb } from './icons.js';
 import { planSVG } from '../view2d.js';
@@ -38,31 +38,39 @@ export function createPanels(app) {
   // ---------------- Build ----------------
   function renderBuild() {
     const { parts } = app;
-    const groups = GROUPS.map((g) => ({ g, list: [...parts.values()].filter((p) => p.group === g) })).filter((x) => x.list.length);
+    const groups = GROUPS.map((g) => ({ g, list: [...parts.values()].filter((p) => p.group === g && p.kind !== 'border') })).filter((x) => x.list.length);
+    const bm = app.store.project.borders || 'off';
     $body.innerHTML = `<div class="shelf">
       <div class="insbar" id="insBar"></div>
       ${groups.map(({ g, list }) => `<h4>${esc(g)}<span></span></h4><div class="parts">${list.map(partCard).join('')}</div>`).join('')}
+      <h4>Shoulders<span></span></h4>
+      <div class="seg" role="group" aria-label="Shoulders">${[['off', 'None'], ['curves', 'Curves only'], ['full', 'All the way']].map(([k, n]) => `<button data-border="${k}" aria-pressed="${bm === k}">${n}</button>`).join('')}</div>
+      <p class="help">Red/white curbs are counted from the layout (with end pieces) and land on the To buy list. Specials and lane changes are left bare.</p>
       <div class="rowbtns">
         <button class="btn" data-inv>${icon('table')}Inventory…</button>
         <button class="btn" data-reverse title="Drive the loop the other way">${icon('reverse')}Reverse</button>
         <button class="btn" data-mirror title="Mirror left/right">${icon('mirror')}Mirror</button>
         <button class="btn danger" data-clear>${icon('trash')}Clear</button>
       </div>
-      <p class="help">Keys: <b>Del</b> remove · <b>F</b> flip curve · <b>Esc</b> add at end · <b>Ctrl+Z</b> undo. Double-click a curve to flip it.</p>
+      <p class="help">Keys: <b>Del</b> remove · <b>F</b> flip (curve side, ramp up/down, lane-change curve order) · <b>Esc</b> add at end · <b>Ctrl+Z</b> undo. Double-click a curve to flip it.</p>
     </div>`;
     $body.querySelectorAll('[data-add]').forEach((b) => { b.onclick = () => app.insert(b.dataset.add, b.dataset.dir || null); });
     $body.querySelector('[data-inv]').onclick = () => app.openInventory();
     $body.querySelector('[data-clear]').onclick = () => app.clearLayout();
     $body.querySelector('[data-reverse]').onclick = () => app.reverse();
     $body.querySelector('[data-mirror]').onclick = () => app.mirror();
+    $body.querySelectorAll('[data-border]').forEach((b) => { b.onclick = () => { app.store.set((p) => { p.borders = b.dataset.border; }); $body.querySelectorAll('[data-border]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }; });
   }
   function partCard(p) {
     const own = app.store.lib.inventory[p.sku] ?? 0;
     const none = !app.store.lib.unlimited && own <= 0;
-    const adds = p.kind === 'curve'
+    const mode = dirMode(p);
+    const adds = mode === 'turn'
       ? `<button data-add="${p.sku}" data-dir="L" title="Add turning left">↰ Left</button><button data-add="${p.sku}" data-dir="R" title="Add turning right">Right ↱</button>`
-      : `<button data-add="${p.sku}" title="Add">${icon('plus')}Add</button>`;
-    const sub = p.kind === 'curve' ? `R${Math.round((p.r - 100) / 200)} · ${p.ang}°` : len(p.len, { short: true });
+      : mode === 'ramp'
+        ? `<button data-add="${p.sku}" data-dir="U" title="Add climbing">▲ Up</button><button data-add="${p.sku}" data-dir="D" title="Add descending">▼ Down</button>`
+        : `<button data-add="${p.sku}" title="Add">${icon('plus')}Add</button>`;
+    const sub = partSub(p);
     return `<div class="part${none ? ' none' : ''}" data-sku="${p.sku}">${partThumb(p)}<b>${esc(p.name)}</b>
       <div class="meta"><span>${esc(p.sku)} · ${esc(sub)}</span><span class="qchip" data-q="${p.sku}"></span></div>
       <div class="adds">${adds}</div></div>`;
@@ -120,7 +128,7 @@ export function createPanels(app) {
 
   function skuChecks(sel, key) {
     const lib = app.store.lib;
-    const list = [...app.parts.values()].filter((p) => !p.special);
+    const list = [...app.parts.values()].filter((p) => !p.special && p.kind !== 'border' && p.kind !== 'compound');
     return `<div class="chk" data-skus="${key}">${list.map((p) => {
       const own = lib.unlimited ? '∞' : (lib.inventory[p.sku] ?? 0);
       return `<label title="${esc(p.name)}"><input type="checkbox" value="${p.sku}" ${sel.includes(p.sku) ? 'checked' : ''}> ${esc(shortName(p))}<small>${own}</small></label>`;
@@ -134,6 +142,11 @@ export function createPanels(app) {
       };
     });
   }
+  const partSub = (p) => p.kind === 'curve' ? `R${Math.round((p.r - 100) / 200)} · ${p.ang}°`
+    : p.special === 'hairpin' ? 'R1 · 180°'
+    : p.kind === 'compound' ? `R1 60° ${p.turn === 'R' ? 'right' : 'left'}`
+    : p.ramp ? `${len(p.len, { short: true })} · ½ deck`
+    : len(partLen(p), { short: true });
   const shortName = (p) => p.kind === 'curve' ? `${p.banked ? 'Bank ' : ''}R${Math.round((p.r - 100) / 200)} ${p.ang}°` : p.name.replace('Standard straight', 'Straight 1/1');
 
   // ---------------- Generate ----------------

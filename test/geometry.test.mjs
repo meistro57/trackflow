@@ -67,7 +67,7 @@ test('off-table pieces are found', () => {
 test('reverse, mirror and re-anchor keep a loop closed and the same length', () => {
   const s = { x: 800, y: 600, h: 0.3 };
   const base = resolveLayout({ start: s, pieces: oval() }, parts, {}, { unlimited: true });
-  for (const r of [reverseChain(s, oval(), parts), mirrorChain(s, oval()), rotateChainTo(s, oval(), parts, 4)]) {
+  for (const r of [reverseChain(s, oval(), parts), mirrorChain(s, oval(), parts), rotateChainTo(s, oval(), parts, 4)]) {
     const m = resolveLayout({ start: r.start, pieces: r.pieces }, parts, {}, { unlimited: true });
     assert.ok(m.closure.closed);
     near(m.length, base.length, 1e-6);

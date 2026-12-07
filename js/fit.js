@@ -13,8 +13,8 @@
 // For a closed trace the finish is scored on how well it meets the start, then a
 // short depth-first "closer" swaps the last few pieces to pull the gap shut.
 
-import { applyPiece, poseAlong, wrap, closureOf } from './geometry.js';
-import { partLen } from './parts.js';
+import { applyPiece, poseAlong, wrap, closureOf, turnOf } from './geometry.js';
+import { partLen, dirMode } from './parts.js';
 
 const STEP = 20; // resample spacing, mm
 
@@ -59,7 +59,9 @@ function buildMoves(parts, skus, avail) {
   skus.forEach((sku) => {
     const part = parts.get(sku);
     if (!part || !(avail[sku] > 0)) return;
-    const dirs = part.kind === 'curve' ? ['L', 'R'] : [null];
+    const mode = dirMode(part);
+    if (mode === 'ramp' || part.kind === 'border') return;
+    const dirs = mode === 'turn' ? ['L', 'R'] : [null];
     for (const dir of dirs) {
       const len = partLen(part);
       const k = Math.max(2, Math.ceil(len / 70));
@@ -201,7 +203,7 @@ export function closeLoop(candidates, start, parts, moves, avail, budget = 40000
     if (c.gap < bestGap) { bestGap = c.gap; bestSeq = seq.slice(); }
   };
   const maxLen = Math.max(...moves.map((m) => m.len));
-  const maxTurn = Math.max(...moves.map((m) => (m.part.kind === 'curve' ? m.part.ang * Math.PI / 180 : 0)));
+  const maxTurn = Math.max(...moves.map((m) => Math.abs(turnOf(m.part, m.dir))));
   let nodes = 0;
   for (const cand of candidates) {
     for (let drop = 0; drop <= Math.min(6, cand.length - 3); drop++) {
