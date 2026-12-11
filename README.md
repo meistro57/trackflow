@@ -75,6 +75,15 @@ npm test
 
 No npm dependency installation is required. GitHub Pages deployment uses `.github/workflows/pages.yml` to test and publish pushes to `main`. For a new fork, select **Settings › Pages › Source: GitHub Actions**.
 
+## Race tab — live timing over AppConnect
+
+Plug the Carrera **AppConnect** dongle (20030369) into the Control Unit, open TrackFlow in Chrome or Edge, go to **Race › Connect AppConnect** and pick `Control_Unit`. TrackFlow polls the Control Unit over Bluetooth LE and shows a live board: laps, last and best lap, gaps, fuel, start lights, and a winner when someone hits the lap target. **Start / Enter**, **Pace car / Esc** and **Reset race** press the Control Unit's buttons. If the layout on screen is the track you're racing, lap times are also shown as 1:32 (or 1:24) scale speeds.
+
+- Works in Chrome / Edge on Android, Windows, macOS, ChromeOS and Linux (Web Bluetooth needs https — GitHub Pages is fine). Safari, iOS and Firefox don't ship Web Bluetooth; on iPhone a Web Bluetooth browser such as Bluefy may work.
+- Close the official Carrera app first: the dongle talks to one device at a time.
+- **Simulator** runs a fake four-car race through the same protocol code, so the tab can be tried without hardware.
+- Protocol from [carreralib](https://github.com/tkem/carreralib) (MIT) — see `THIRD_PARTY.md`. Not an official Carrera product.
+
 ## Part data
 
 Carrera's 1:24 / 1:32 system (DIGITAL 132, DIGITAL 124, EVOLUTION) shares one geometry. Internally TrackFlow works in millimetres, Carrera's own unit, and shows feet-inches to 1/16" (or metric).

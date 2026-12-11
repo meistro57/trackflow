@@ -32,10 +32,13 @@ store.project + store.lib (inventory)
 | `js/ops.js` | Whole-layout edits: `rotateChainTo`, `reverseChain`, `mirrorChain`, `applySpecials` (CU / lane change / pit into straight runs). Pure. |
 | `js/fit.js` | `prepareTrace`, `fitTrace` (progress-binned beam search), `closeLoop`. Pure. |
 | `js/generate.js` | `generateLayout` (k-fold symmetric + freeform), seeded `mulberry32`. Pure. |
+| `js/cu.js` | Control Unit protocol: command encoders, `parsePoll`, AppConnect `normalize`, BLE UUIDs. Pure; frames byte-checked against carreralib in `test/race.test.mjs`. |
+| `js/race.js` | Lap timing from timer events: `newRace`, `onEvent`, `standings`, `scaleMph`. Pure. |
+| `js/ble.js` | `AppConnectLink` (Web Bluetooth, one request in flight, poll loop) and `SimLink` (fake CU speaking real frames). Browser only. |
 | `js/state.js` | `newProject`, `defaultLib`, normalizers, undo/redo store. |
 | `js/storage.js` | localStorage: `tf.lib`, `tf.current`, `tf.index`, `tf.p.<id>`. Drops the background image if quota is hit. |
 | `js/view2d.js` | `drawPlan`, `planSVG`, `View2D` (pan, wheel, pinch, select, move, trace). |
-| `js/ui/` | `panels.js` (Build / Trace / Generate), `summary.js`, `inventory.js`, `dialogs.js`, `icons.js`. |
+| `js/ui/` | `panels.js` (Build / Trace / Generate / Race), `race.js` (Race tab), `summary.js`, `inventory.js`, `dialogs.js`, `icons.js`. |
 | `js/main.js` | Wiring, actions (`app.insert`, `app.runFit`, `app.runGenerate`, …), menus, export, keys. |
 
 ## Conventions
@@ -63,3 +66,5 @@ Bump `js/version.js`, `package.json`, and add a `## [x.y.z]` entry to `CHANGELOG
 - Compound parts (`segs`) are walked by `segsOf()`; `flip` reverses their segment order. Fixed-hand ones (`turn`) swap sku in `reverseChain` / `mirrorChain`.
 - Elevation: each `ramp` part moves `z` by `RAMP_RISE` (half a deck). `findOverlaps` skips pairs whose decks differ by `CLEARANCE` (0.65). The loop must end at z 0.
 - Shoulders (`kind: 'border'`) are never placed; `borderPlan()` counts them from `project.borders` and widens bbox / table checks by `BORDER_W`.
+- Race state (`app.race`, `app.link`) lives outside the undo store on purpose; only `lib.race` (lap target, scale) is saved.
+- Web Bluetooth needs a user gesture and https or localhost; it is unavailable in headless Chrome and in sandboxed artifact previews, so test the real link on Pages.

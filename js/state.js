@@ -27,7 +27,7 @@ export function newProject() {
 }
 
 export function defaultLib() {
-  return { version: 1, inventory: starterInventory(), custom: [], unlimited: false, units: 'imperial', theme: 'auto', grid: true, arrows: true };
+  return { version: 1, inventory: starterInventory(), custom: [], unlimited: false, units: 'imperial', theme: 'auto', grid: true, arrows: true, race: { target: 10, scale: 32 } };
 }
 
 /** Deep-merge a saved project onto current defaults so older files keep loading. */

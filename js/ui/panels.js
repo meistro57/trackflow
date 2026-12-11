@@ -8,15 +8,18 @@ import { esc, len, parseLen, getUnits } from '../util.js';
 import { icon, partThumb } from './icons.js';
 import { planSVG } from '../view2d.js';
 import { resolveLayout } from '../geometry.js';
+import { createRacePanel } from './race.js';
 
 const TABS = [
   { k: 'build', n: 'Build', i: 'box', head: ['Parts shelf', 'Snap Carrera pieces on at the orange arrow. Counts show used / owned.'] },
   { k: 'trace', n: 'Trace', i: 'pen', head: ['Trace & fit', 'Sketch the shape you want (or trace over a photo) and TrackFlow picks the pieces.'] },
   { k: 'gen', n: 'Generate', i: 'dice', head: ['Random layouts', 'Closed loops built only from what is on your shelf, sized to your table.'] },
+  { k: 'race', n: 'Race', i: 'flag', head: ['Race', 'Live lap timing from your Control Unit over the Carrera AppConnect Bluetooth dongle.'] },
 ];
 
 export function createPanels(app) {
   let tab = 'build';
+  const racePanel = createRacePanel(app);
   const $tabs = document.getElementById('ptabs');
   const $head = document.getElementById('paneHead');
   const $body = document.getElementById('paneBody');
@@ -31,7 +34,7 @@ export function createPanels(app) {
     renderTabs();
     const t = TABS.find((x) => x.k === tab);
     $head.innerHTML = `<div class="kicker">${t.n}</div><h2>${t.head[0]}</h2><p>${t.head[1]}</p>`;
-    if (tab === 'build') renderBuild(); else if (tab === 'trace') renderTrace(); else renderGen();
+    if (tab === 'build') renderBuild(); else if (tab === 'trace') renderTrace(); else if (tab === 'race') racePanel.render($body); else renderGen();
     update();
   }
 

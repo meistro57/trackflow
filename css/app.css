@@ -315,7 +315,7 @@ dialog.narrow { width: min(560px, calc(100vw - 32px)); }
 
 
 /* ---------------- TrackFlow additions ---------------- */
-.ptabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.ptabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
 .ptab { position: relative; height: 38px; border: 0; background: var(--sheet-2); border-radius: 7px; cursor: pointer; font: 600 14px var(--font-c); color: var(--ink-3); display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .ptab:hover { color: var(--ink); }
 .ptab[aria-selected=true] { background: var(--chrome); color: #fff; }
@@ -390,3 +390,21 @@ dialog.narrow { width: min(560px, calc(100vw - 32px)); }
   .stage .stage-bar .lbl { display: none; }
   .parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* race tab */
+.lights { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 9px; background: #15181c; margin-top: 8px; }
+.lights i { width: 22px; height: 22px; border-radius: 50%; background: #3a2222; box-shadow: inset 0 0 0 2px #241414; }
+.lights i.on { background: #ff3b30; box-shadow: 0 0 12px #ff3b30; }
+.lights i.go { background: #2e7d4f; box-shadow: 0 0 8px #3ecf7a; }
+.lights span { margin-left: auto; color: #c9ced4; font: 600 13px var(--font-c); }
+.raceboard { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.raceboard th { font: 600 12px var(--font-c); color: var(--ink-3); text-align: left; padding: 4px 4px; border-bottom: 1px solid var(--line); }
+.raceboard td { padding: 7px 4px; border-bottom: 1px solid var(--line); font: 600 14px var(--font-c); vertical-align: top; }
+.raceboard .n { text-align: right; white-space: nowrap; }
+.raceboard tr.win td { background: var(--accent-soft); }
+.raceboard .fast { color: #b06ad6; }
+.raceboard .of { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+.raceboard .mph { display: block; font: 500 11.5px var(--font-c); color: var(--ink-3); }
+.carchip { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+.fuel { height: 4px; border-radius: 2px; background: var(--sheet-2); margin-top: 4px; overflow: hidden; width: 70px; }
+.fuel b { display: block; height: 100%; background: #5cc18a; }

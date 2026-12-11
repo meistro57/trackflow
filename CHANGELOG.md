@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow semantic versioning (see `js/version.js`).
 
+## [1.2.0] - 2026-12-10
+
+### Added
+- Race tab: connect to the Control Unit through the Carrera AppConnect Bluetooth dongle (Web Bluetooth, Chrome / Edge) and get live lap timing — laps, last, best, gaps, fuel, start lights, lap target and winner.
+- Start / Enter, Pace car / Esc and Reset race press the Control Unit's buttons from the app.
+- Lap times turn into 1:32 or 1:24 scale speeds using the current layout's lap length.
+- Simulator: a fake four-car race through the same protocol code, for trying the tab without hardware.
+- Control Unit protocol module, byte-checked against carreralib (MIT, see THIRD_PARTY.md).
+
 ## [1.1.0] - 2026-12-07
 
 ### Added
