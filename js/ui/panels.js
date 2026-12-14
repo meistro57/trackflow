@@ -3,7 +3,7 @@
 // render() rebuilds the active tab; update() refreshes the live bits (counts,
 // insert point, results) without stealing focus from inputs.
 
-import { GROUPS, dirMode, partLen } from '../parts.js';
+import { GROUPS, dirMode, partLen, radiusNo } from '../parts.js';
 import { esc, len, parseLen, getUnits } from '../util.js';
 import { icon, partThumb } from './icons.js';
 import { planSVG } from '../view2d.js';
@@ -25,12 +25,15 @@ export function createPanels(app) {
   const $body = document.getElementById('paneBody');
 
   function setTab(k) { tab = k; render(); $body.scrollTop = 0; }
+  // GO!!! has no Control Unit link, so no Race tab
+  const tabs = () => TABS.filter((t) => t.k !== 'race' || app.parts.sys?.race !== false);
   function renderTabs() {
-    $tabs.innerHTML = TABS.map((t) => `<button class="ptab" role="tab" data-tab="${t.k}" aria-selected="${t.k === tab}">${icon(t.i)}${t.n}</button>`).join('');
+    $tabs.innerHTML = tabs().map((t) => `<button class="ptab" role="tab" data-tab="${t.k}" aria-selected="${t.k === tab}">${icon(t.i)}${t.n}</button>`).join('');
     $tabs.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
   }
 
   function render() {
+    if (!tabs().some((x) => x.k === tab)) tab = 'build';
     renderTabs();
     const t = TABS.find((x) => x.k === tab);
     $head.innerHTML = `<div class="kicker">${t.n}</div><h2>${t.head[0]}</h2><p>${t.head[1]}</p>`;
@@ -46,9 +49,9 @@ export function createPanels(app) {
     $body.innerHTML = `<div class="shelf">
       <div class="insbar" id="insBar"></div>
       ${groups.map(({ g, list }) => `<h4>${esc(g)}<span></span></h4><div class="parts">${list.map(partCard).join('')}</div>`).join('')}
-      <h4>Shoulders<span></span></h4>
+      ${parts.sys?.borders === false ? '' : `<h4>Shoulders<span></span></h4>
       <div class="seg" role="group" aria-label="Shoulders">${[['off', 'None'], ['curves', 'Curves only'], ['full', 'All the way']].map(([k, n]) => `<button data-border="${k}" aria-pressed="${bm === k}">${n}</button>`).join('')}</div>
-      <p class="help">Red/white curbs are counted from the layout (with end pieces) and land on the To buy list. Specials and lane changes are left bare.</p>
+      <p class="help">Red/white curbs are counted from the layout (with end pieces) and land on the To buy list. Specials and lane changes are left bare.</p>`}
       <div class="rowbtns">
         <button class="btn" data-inv>${icon('table')}Inventory…</button>
         <button class="btn" data-reverse title="Drive the loop the other way">${icon('reverse')}Reverse</button>
@@ -65,7 +68,7 @@ export function createPanels(app) {
     $body.querySelectorAll('[data-border]').forEach((b) => { b.onclick = () => { app.store.set((p) => { p.borders = b.dataset.border; }); $body.querySelectorAll('[data-border]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }; });
   }
   function partCard(p) {
-    const own = app.store.lib.inventory[p.sku] ?? 0;
+    const own = app.inv()[p.sku] ?? 0;
     const none = !app.store.lib.unlimited && own <= 0;
     const mode = dirMode(p);
     const adds = mode === 'turn'
@@ -108,7 +111,7 @@ export function createPanels(app) {
       <div class="group"><h3>2 · Fit track to it</h3>
         <p class="help">Parts the fitter may use (inventory limits apply${app.store.lib.unlimited ? ' — unlimited planning is on' : ''}):</p>
         ${skuChecks(pr.fit.skus, 'fit')}
-        <label class="inline-chk"><input type="checkbox" data-fitsp ${pr.fit.specials ? 'checked' : ''}> Then drop in digital hardware (Generate tab settings)</label>
+        <label class="inline-chk"><input type="checkbox" data-fitsp ${pr.fit.specials ? 'checked' : ''}> Then drop in ${app.parts.sys?.id === 'go' ? 'the connecting section and lane changes' : 'digital hardware'} (Generate tab settings)</label>
         <div class="rowbtns"><button class="btn primary" data-fit>${icon('check')}Fit track to trace</button></div>
         <div id="fitResult"></div>
       </div>`;
@@ -133,7 +136,7 @@ export function createPanels(app) {
     const lib = app.store.lib;
     const list = [...app.parts.values()].filter((p) => !p.special && p.kind !== 'border' && p.kind !== 'compound');
     return `<div class="chk" data-skus="${key}">${list.map((p) => {
-      const own = lib.unlimited ? '∞' : (lib.inventory[p.sku] ?? 0);
+      const own = lib.unlimited ? '∞' : (app.inv()[p.sku] ?? 0);
       return `<label title="${esc(p.name)}"><input type="checkbox" value="${p.sku}" ${sel.includes(p.sku) ? 'checked' : ''}> ${esc(shortName(p))}<small>${own}</small></label>`;
     }).join('')}</div>`;
   }
@@ -145,16 +148,16 @@ export function createPanels(app) {
       };
     });
   }
-  const partSub = (p) => p.kind === 'curve' ? `R${Math.round((p.r - 100) / 200)} · ${p.ang}°`
+  const partSub = (p) => p.kind === 'curve' ? `R${radiusNo(p)} · ${p.ang}°`
     : p.special === 'hairpin' ? 'R1 · 180°'
     : p.kind === 'compound' ? `R1 60° ${p.turn === 'R' ? 'right' : 'left'}`
     : p.ramp ? `${len(p.len, { short: true })} · ½ deck`
     : len(partLen(p), { short: true });
-  const shortName = (p) => p.kind === 'curve' ? `${p.banked ? 'Bank ' : ''}R${Math.round((p.r - 100) / 200)} ${p.ang}°` : p.name.replace('Standard straight', 'Straight 1/1');
+  const shortName = (p) => p.kind === 'curve' ? `${p.banked ? 'Bank ' : ''}R${radiusNo(p)} ${p.ang}°` : p.name.replace('Standard straight', 'Straight 1/1');
 
   // ---------------- Generate ----------------
   function renderGen() {
-    const pr = app.store.project, g = pr.gen;
+    const pr = app.store.project, g = pr.gen, sys = app.parts.sys;
     const folds = [['auto', 'Auto'], ['2', '2-fold'], ['3', '3-fold'], ['4', '4-fold'], ['free', 'Freeform']];
     $body.innerHTML = `
       <div class="group"><h3>${icon('table')}Table</h3>
@@ -172,13 +175,13 @@ export function createPanels(app) {
         <div class="seg" style="margin-top:10px">${[['cw', 'Clockwise ↻'], ['ccw', 'Counter-clockwise ↺']].map(([k, n]) => `<button data-gdir="${k}" aria-pressed="${(g.direction || 'cw') === k}">${n}</button>`).join('')}</div>
         <p class="help">Which way round the cars drive on new layouts. To turn a layout you already have, use <b>Reverse</b> on the Build tab.</p>
       </div>
-      <div class="group"><h3>Digital hardware</h3>
-        <label class="inline-chk"><input type="checkbox" data-cu ${g.specials.cu ? 'checked' : ''}> Control Unit straight (30352)</label>
+      <div class="group"><h3>${sys.id === 'go' ? 'Track hardware' : 'Digital hardware'}</h3>
+        <label class="inline-chk"><input type="checkbox" data-cu ${g.specials.cu ? 'checked' : ''}> ${sys.cuName[0].toUpperCase() + sys.cuName.slice(1)} (${sys.cu})</label>
         <div class="grid2">
           <div class="q"><label>Lane changes</label>${numin('lc', g.specials.lc)}</div>
-          <div class="q"><label>Pit lanes</label>${numin('pit', g.specials.pit)}</div>
+          ${sys.pit ? `<div class="q"><label>Pit lanes</label>${numin('pit', g.specials.pit)}</div>` : ''}
         </div>
-        <p class="help">These swap into runs of standard straights, so they need straights on the shelf and in the layout.</p>
+        <p class="help">${sys.id === 'go' ? 'These swap into straight track of the same length (a standard straight is three 1/3s), so the shape never changes. A lane change curve can take a 1/90° curve\'s place.' : 'These swap into runs of standard straights, so they need straights on the shelf and in the layout.'}</p>
       </div>
       <div class="group"><h3>Parts it may use</h3>${skuChecks(g.skus, 'gen')}
         <div class="grid2">
@@ -195,7 +198,7 @@ export function createPanels(app) {
     $body.querySelectorAll('[data-fold]').forEach((b) => { b.onclick = () => { app.store.set((p) => { p.gen.fold = b.dataset.fold; }); renderGen(); update(); }; });
     q('[data-cu]').onchange = (e) => app.store.set((p) => { p.gen.specials.cu = e.target.checked; });
     bindNumin('lc', 0, 4, (v) => app.store.set((p) => { p.gen.specials.lc = v; }));
-    bindNumin('pit', 0, 2, (v) => app.store.set((p) => { p.gen.specials.pit = v; }));
+    if (sys.pit) bindNumin('pit', 0, 2, (v) => app.store.set((p) => { p.gen.specials.pit = v; }));
     bindSkuChecks('gen');
     q('[data-minlen]').onchange = (e) => { const v = parseLen(e.target.value); if (!(v >= 0)) { e.target.classList.add('bad'); return; } e.target.classList.remove('bad'); app.store.set((p) => { p.gen.minLength = v; }); e.target.value = len(v); };
     q('[data-seed]').onchange = (e) => app.store.set((p) => { p.gen.seed = e.target.value.replace(/\D/g, ''); });
@@ -214,7 +217,7 @@ export function createPanels(app) {
     const { model, store, parts } = app;
     const lib = store.lib;
     $body.querySelectorAll('[data-q]').forEach((c) => {
-      const sku = c.dataset.q, used = model.counts[sku] || 0, own = lib.inventory[sku] ?? 0;
+      const sku = c.dataset.q, used = model.counts[sku] || 0, own = app.inv()[sku] ?? 0;
       c.textContent = lib.unlimited ? `${used} used` : `${used}/${own}`;
       c.className = 'qchip' + (!lib.unlimited && used > own ? ' out' : !lib.unlimited && used === own && own > 0 ? ' full' : '');
     });
@@ -244,7 +247,7 @@ export function createPanels(app) {
       else {
         gr.innerHTML = `<div class="result ok"><b>${r.fold === 'free' ? 'Freeform' : r.fold + '-fold'}</b> · ${r.pieces.length} pieces · ${len(r.length)} centerline · seed <b>${r.seed}</b>${r.notes?.length ? `<br>${r.notes.map(esc).join('<br>')}` : ''}</div>
           ${r.alts?.length > 1 ? `<div class="help" style="margin-top:10px">Other closed loops from this run — tap one to use it:</div><div class="alts">${r.alts.map((a, k) => {
-            const m = resolveLayout({ start: a.start, pieces: a.pieces, table: store.project.table }, parts, lib.inventory, { unlimited: true });
+            const m = resolveLayout({ start: a.start, pieces: a.pieces, table: store.project.table, system: store.project.system }, parts, app.inv(), { unlimited: true });
             const svg = planSVG({ table: store.project.table, trace: null, bg: null }, m, { W: 150, H: 90, thumb: true }).replace('<svg ', '<svg preserveAspectRatio="xMidYMid meet" ');
             return `<button class="alt" data-alt="${k}" aria-pressed="${r.picked === k}">${svg}<span>${a.pieces.length} pcs · ${len(a.length)}</span></button>`;
           }).join('')}</div>` : ''}`;

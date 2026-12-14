@@ -58,6 +58,11 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 .brand { display: flex; align-items: center; gap: 9px; font: 700 18px/1 var(--font-c); letter-spacing: .2px; margin-right: 8px; white-space: nowrap; }
 .brand svg { width: 26px; height: 26px; }
 .brand small { font: 500 12px var(--font-c); color: var(--chrome-ink-2); margin-left: 2px; }
+.topbar .syspill { background: var(--chrome-2); border-color: #3a4048; box-shadow: none; backdrop-filter: none; margin-right: 6px; flex: none; }
+.topbar .syspill button { height: 28px; padding: 0 9px; font: 700 12.5px var(--font-c); letter-spacing: .3px; color: var(--chrome-ink-2); white-space: nowrap; }
+.topbar .syspill button:hover { color: var(--chrome-ink); background: #31363d; }
+.topbar .syspill button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.topbar .syspill .s { display: none; }
 .menus { display: flex; gap: 2px; }
 .menu { position: relative; }
 .menu.compact { display: none; }
@@ -319,6 +324,10 @@ dialog.narrow { width: min(560px, calc(100vw - 32px)); }
   .gaugechip { padding: 0 6px; gap: 4px; } .gaugechip small { display: none; } .gaugechip b { font-size: 14px; }
   .gaugechip svg { width: 26px; height: 26px; }
   .menus .menu:not(.compact) { display: none; }
+  .brand { display: none; }
+  .topbar .syspill { margin-right: 2px; }
+  .topbar .syspill button { padding: 0 6px; font-size: 11.5px; }
+  .topbar .syspill .l { display: none; } .topbar .syspill .s { display: inline; }
   .menus .menu.compact { display: block; }
   .codechip span { display: none; }
   .leg { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 28px; }
@@ -423,3 +432,16 @@ dialog.narrow { width: min(560px, calc(100vw - 32px)); }
 .carchip { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
 .fuel { height: 4px; border-radius: 2px; background: var(--sheet-2); margin-top: 4px; overflow: hidden; width: 70px; }
 .fuel b { display: block; height: 100%; background: #5cc18a; }
+
+/* set picker (GO!!! starter sets) */
+.setpick { display: grid; gap: 10px; }
+.setpick .setrow { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.setpick .setrow .q { flex: 1 1 220px; }
+.setprev { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; background: var(--sheet-2); }
+.setprev h4 { margin: 0 0 2px; font: 700 15px var(--font-c); }
+.setprev table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.setprev td { padding: 3px 4px; border-top: 1px solid var(--line); vertical-align: middle; }
+.setprev td.n { text-align: right; width: 60px; }
+.setprev .extra td { color: var(--ink-3); }
+.setprev .src { font-size: 12.5px; color: var(--ink-3); margin-top: 6px; word-break: break-all; }
+.setprev .src a { color: var(--blue); }

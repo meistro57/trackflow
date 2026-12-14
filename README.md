@@ -4,7 +4,7 @@
 
 ### DESIGN THE CIRCUIT. BUILD THE TRACK. RACE THE RESULT.
 
-**An inventory-aware Carrera DIGITAL 132 layout planner built for slot-car enthusiasts.**
+**An inventory-aware Carrera DIGITAL 132 and GO!!! layout planner built for slot-car enthusiasts.**
 
 [![Launch TrackFlow](https://img.shields.io/badge/LAUNCH-TRACKFLOW-e53935?style=for-the-badge&logo=githubpages&logoColor=white)](https://meistro57.github.io/trackflow/)
 
@@ -114,6 +114,10 @@ Alt+F4 leaves the kiosk. `runpi` uses its own browser profile, so it opens full 
 
 ## Part data
 
+TrackFlow plans two Carrera track systems; the switch in the top bar picks one. Each has its own catalog, shelf and layouts, and a layout never mixes them.
+
+### DIGITAL / EVOLUTION
+
 Carrera's 1:24 / 1:32 system (DIGITAL 132, DIGITAL 124, EVOLUTION) shares one geometry. Internally TrackFlow works in millimetres, Carrera's own unit, and shows feet-inches to 1/16" (or metric).
 
 | Part | Sku | Size |
@@ -133,6 +137,23 @@ Carrera's 1:24 / 1:32 system (DIGITAL 132, DIGITAL 124, EVOLUTION) shares one ge
 | Hairpin curve | 20613 | 3/4 straight + R1 180° + 3/4 straight; lanes pinch at the apex |
 | Digital chicane · narrow section | 30373 · 20516 | 1035 mm · 690 mm straight footprint |
 | Crossing ramp (bridge kit, 4 per pack) | 20587 | 345 mm; each ramp climbs or drops half a deck |
+
+### GO!!! (1:43)
+
+GO!!!, GO!!! Plus and DIGITAL 143 share one track: 114 mm wide, lanes 60 mm apart. Dimensions from [go143.de](https://www.go143.de/technische-daten-der-go/) and [gokarli.de](https://www.gokarli.de/FAQs), which agree.
+
+| Part | Sku | Size |
+|---|---|---|
+| Standard straight · 1/2 · 1/3 | 61602 · 61656 · 61658 | 342 mm · 171 mm · 114 mm |
+| Compensation straight | 61658-100 | 100 mm |
+| Curve 1/90° · 1/45° | 61603 · 61611 | R1, centerline radius 171 mm |
+| Curve 2/45° · 3/45° | 61617 · 61645 | R2 285 mm · R3 399 mm |
+| Banked curve 1/45° · 2/45° | 61612 · 61646 | R1 · R2 footprint |
+| Connecting section · lap counter | 61666 · 88107 | 114 mm (a 1/3 straight) |
+| Lane change · narrow section | 61609 · 61610 | 228 mm |
+| Lane change curve | 61655 | R1 90° footprint |
+
+Starter sets (Inventory › Starter set): 62491 Nintendo Mario Kart and 61600 Extension Set 1, each with the retailer listing its contents came from. Loops (61613), flyovers, the crossing (61616) and the 61647 chicane aren't in the planner yet — there is no published plan geometry for them.
 | Shoulders (counted, not placed) | 20560 · 20588 · 20589 · 20567 · 20561 · 20562 · 20563 · 20568 · 20565 · 20590 · 20551 · 20591 · 20592 · 20593 · 20598 | straight, curve outside/inside, banked 2/30 outside, end pieces |
 
 Track is 198 mm wide with lanes 100 mm apart. Lane-change curves can be flipped to put the curve first. Two ramps up lift the track one deck; the checker lets track cross under a deck and flags a loop that doesn't come back down. Shoulders are worked out from the layout (*None / Curves only / All the way*) and land on the To buy list. Still not modelled: the four-part chicanes 30350/30351, pit-lane extension 30341 and bridge supports — add anything else as a **custom part** in Inventory.
@@ -161,7 +182,7 @@ Different projects, one engineering philosophy: make geometry useful, make const
 
 Found a missing part, a geometry problem, or an idea for the next release? [Open a GitHub issue](https://github.com/meistro57/trackflow/issues). Include the app version, relevant part numbers or dimensions, and an exported layout where useful.
 
-The current catalogue targets Carrera's shared DIGITAL 132 / DIGITAL 124 / EVOLUTION geometry. Custom parts and planning checks are not a substitute for measuring actual pieces and confirming physical fit, especially with older track systems and special pieces.
+The catalogues cover Carrera's shared DIGITAL 132 / DIGITAL 124 / EVOLUTION geometry and the 1:43 GO!!! track. A boxed GO!!! set you'd like added? Open an issue with its product number and a link to its contents. Custom parts and planning checks are not a substitute for measuring actual pieces and confirming physical fit, especially with older track systems and special pieces.
 
 ## License
 

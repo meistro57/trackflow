@@ -2,16 +2,22 @@
 // Defaults, normalization and the undo/redo store. Pure apart from nothing — no DOM.
 //
 // project = one layout (table, start pose, piece chain, trace, background, panel settings)
-// lib     = the user's shelf, shared by every layout (inventory, custom parts, prefs)
+// lib     = the user's shelves (one per track system), custom parts and prefs
+//
+// Each layout belongs to one track system (`project.system`, 'digital' when an
+// older file has none). DIGITAL keeps its shelf in lib.inventory, as it always
+// has; other systems keep theirs in lib.inventories[system], so the two never mix.
 
 import { uid, deepClone } from './util.js';
-import { PARTS, BASIC_SKUS, starterInventory } from './parts.js';
+import { PARTS, GO_PARTS, starterInventory, sysOf, SYSTEMS } from './parts.js';
 
 export const DEFAULT_TABLE = { w: 3658, h: 2134 }; // 12'-0" x 7'-0"
 
-export function newProject() {
+export function newProject(system = 'digital') {
+  const sys = sysOf(system);
   return {
     version: 1,
+    system: sys.id,
     id: uid('trk'),
     name: 'New layout',
     createdAt: Date.now(), updatedAt: Date.now(),
@@ -21,19 +27,21 @@ export function newProject() {
     borders: 'off',
     trace: { pts: [], closed: false },
     bg: { data: '', x: 0, y: 0, w: 3658, h: 0, opacity: 0.5, show: true },
-    fit: { skus: BASIC_SKUS.slice(), specials: false },
-    gen: { fold: 'auto', direction: 'cw', skus: BASIC_SKUS.slice(), specials: { cu: true, lc: 1, pit: 0 }, minLength: 2500, seed: '' },
+    fit: { skus: sys.basic.slice(), specials: false },
+    gen: { fold: 'auto', direction: 'cw', skus: sys.basic.slice(), specials: { cu: true, lc: sys.id === 'go' ? 0 : 1, pit: 0 }, minLength: sys.id === 'go' ? 1500 : 2500, seed: '' },
   };
 }
 
 export function defaultLib() {
-  return { version: 1, inventory: starterInventory(), custom: [], unlimited: false, units: 'imperial', theme: 'auto', grid: true, arrows: true, race: { target: 10, scale: 32 } };
+  return { version: 1, inventory: starterInventory(), inventories: { go: starterInventory('go') }, lastLayout: {}, custom: [], unlimited: false, units: 'imperial', theme: 'auto', grid: true, arrows: true, race: { target: 10, scale: 32 } };
 }
 
 /** Deep-merge a saved project onto current defaults so older files keep loading. */
 export function normalizeProject(p) {
-  const d = newProject();
-  if (!p || typeof p !== 'object') return d;
+  if (!p || typeof p !== 'object') return newProject();
+  // older files have no system: they are DIGITAL and keep their geometry
+  if (!SYSTEMS[p.system]) p.system = 'digital';
+  const d = newProject(p.system);
   const fill = (a, b) => { for (const k of Object.keys(a)) { if (b[k] === undefined || b[k] === null) b[k] = deepClone(a[k]); else if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) && typeof b[k] === 'object') fill(a[k], b[k]); } };
   fill(d, p);
   if (!Array.isArray(p.pieces)) p.pieces = [];
@@ -47,8 +55,36 @@ export function normalizeLib(l) {
   if (!l || typeof l !== 'object') return d;
   for (const k of Object.keys(d)) if (l[k] === undefined) l[k] = deepClone(d[k]);
   for (const p of PARTS) if (typeof l.inventory[p.sku] !== 'number') l.inventory[p.sku] = 0;
+  if (!l.inventories || typeof l.inventories !== 'object') l.inventories = deepClone(d.inventories);
+  if (!l.inventories.go || typeof l.inventories.go !== 'object') l.inventories.go = starterInventory('go');
+  for (const p of GO_PARTS) if (typeof l.inventories.go[p.sku] !== 'number') l.inventories.go[p.sku] = 0;
+  if (!l.lastLayout || typeof l.lastLayout !== 'object') l.lastLayout = {};
   if (!Array.isArray(l.custom)) l.custom = [];
   return l;
+}
+
+/**
+ * Plan a track-system switch. Pieces are never converted: the open layout is
+ * kept (returned as `save` if it has track), and the target system's last
+ * layout reopens via load(id) — or `next` is a fresh project for it (`fresh`).
+ * Returns null when already on that system.
+ */
+export function planSwitch(project, lib, to, load) {
+  const from = sysOf(project.system).id, target = sysOf(to).id;
+  if (from === target) return null;
+  const save = project.pieces.length ? project : null;
+  let next = null;
+  const lastId = lib.lastLayout && lib.lastLayout[target];
+  if (lastId) { const p = load(lastId); if (p && sysOf(p.system).id === target) next = normalizeProject(p); }
+  const fresh = !next;
+  if (fresh) { next = newProject(target); next.table = { ...project.table }; }
+  return { from, to: target, save, next, fresh, lastLayout: { ...(lib.lastLayout || {}), [from]: save ? project.id : null, [target]: next.id } };
+}
+
+/** The shelf (sku -> owned) for one track system. */
+export function inventoryFor(lib, system) {
+  const id = sysOf(system).id;
+  return id === 'digital' ? lib.inventory : lib.inventories[id];
 }
 
 /** Store with JSON-snapshot undo/redo, same shape as RailFlow/StairFlow. */

@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow semantic versioning (see `js/version.js`).
 
+## [1.4.0] - 2026-12-14
+
+### Added
+- Carrera GO!!! (1:43) track system (#2). A **DIGITAL / EVOLUTION · GO!!!** switch in the top bar picks the system; the active one is highlighted. GO!!! has its own catalog to published dimensions (114 mm track, lanes 60 mm apart, 342 mm straight, R1/R2/R3 curves at 171/285/399 mm centerline), its own shelf and its own layouts. Snapping, lap lengths per lane, table fit, loop closure, the fitter, the generator and drag-reshape all work on GO!!! track.
+- GO!!! starter sets: Inventory › Starter set lets you pick a boxed set by name or product number (62491 Nintendo Mario Kart, 61600 Extension Set 1), preview its track pieces and quantities, then add them to the shelf or replace it. Each set links the listing its contents came from; loops, flyovers and crossings in a box are listed but not added, since there is no plan geometry for them yet.
+- The generator and fitter drop the GO!!! connecting section (61666) and lane changes (61609, or the 61655 lane change curve in place of a 1/90° curve) into straight track of the same length, padding with 1/3 straights so the shape never moves.
+- A check flags pieces that belong to the other track system instead of drawing them with the wrong geometry.
+
+### Changed
+- Every layout now saves its track system. Older layouts and shelves have none and open as DIGITAL exactly as before; your DIGITAL shelf is untouched, and a GO!!! shelf is added next to it.
+- Switching systems never converts track: the open layout is saved to Open… and the last layout of the other system comes back (or a starter loop from that system's shelf). Shelf exports carry their system and only import into the same one.
+- The Race tab and shoulders are DIGITAL-only and hide in GO!!! mode.
+
 ## [1.3.2] - 2026-12-13
 
 ### Changed

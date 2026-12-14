@@ -1,6 +1,6 @@
 # AGENTS.md
 
-TrackFlow is a static, local-first Carrera DIGITAL 132 slot-car layout planner for GitHub Pages: plain ES modules, no bundler, no server, no npm dependencies.
+TrackFlow is a static, local-first Carrera DIGITAL 132 and GO!!! slot-car layout planner for GitHub Pages: plain ES modules, no bundler, no server, no npm dependencies.
 
 ## Commands
 
@@ -28,7 +28,7 @@ store.project + store.lib (inventory)
 
 | Path | Job |
 |---|---|
-| `js/parts.js` | Carrera catalog (mm), groups, starter inventory, `partIndex(custom)`, `partLen`, `dirMode`, compound `segs`, `BORDER_MAP`. |
+| `js/parts.js` | Carrera catalogs (mm) per track system: `PARTS` (DIGITAL), `GO_PARTS`, `SYSTEMS` (geometry, hardware skus, swap units), `GO_SETS` + `findSet` / `setInventory`, `starterInventory(system)`, `partIndex(custom, system)` (map carries `.sys`), `dims(part)`, `partLen`, `dirMode`, compound `segs`, `BORDER_MAP`. |
 | `js/geometry.js` | Pose math (`poseAlong`, `applyPiece`), `chain`, `resolveLayout`, overlap + off-table checks, `layoutIssues`, `centerStart`. Pure. |
 | `js/ops.js` | Whole-layout edits: `rotateChainTo`, `reverseChain`, `mirrorChain`, `applySpecials` (CU / lane change / pit into straight runs). Pure. |
 | `js/fit.js` | `prepareTrace`, `fitTrace` (progress-binned beam search), `closeLoop`. Pure. |
@@ -38,7 +38,7 @@ store.project + store.lib (inventory)
 | `js/race.js` | Lap timing from timer events: `newRace`, `onEvent`, `standings`, `scaleMph`. Pure. |
 | `js/ble.js` | `AppConnectLink` (Web Bluetooth, one request in flight, poll loop), `PiLink` (same, relayed through the Pi service's WebSocket `/cu`), `piAvailable()`, and `SimLink` (fake CU speaking real frames). Browser only. |
 | `pi/` | Raspberry Pi race station: `trackflow_pi.py` (aiohttp serves the app + `/cu` WebSocket + `/pi/status`; bleak holds the AppConnect link and reconnects), `install.sh` (venv, systemd `trackflow-pi`, `runpi` on PATH, `--kiosk` autostart, `--uninstall`), `runpi.sh` (start service if needed, open kiosk/window in its own browser profile, `--stop`), `requirements.txt`. Not deployed to Pages. |
-| `js/state.js` | `newProject`, `defaultLib`, normalizers, undo/redo store. |
+| `js/state.js` | `newProject(system)`, `defaultLib`, normalizers, `inventoryFor(lib, system)`, `planSwitch` (pure system switch), undo/redo store. |
 | `js/storage.js` | localStorage: `tf.lib`, `tf.current`, `tf.index`, `tf.p.<id>`. Drops the background image if quota is hit. |
 | `js/view2d.js` | `drawPlan`, `planSVG`, `View2D` (pan, wheel, pinch, select, move, drag-reshape, trace). |
 | `js/ui/` | `panels.js` (Build / Trace / Generate / Race), `race.js` (Race tab), `summary.js`, `inventory.js`, `dialogs.js`, `icons.js`. |
@@ -51,7 +51,8 @@ store.project + store.lib (inventory)
 - A layout is `{ start, pieces: [{ sku, dir, flip? }] }` — a single chain. `dir` is `L`/`R` for turns, `U`/`D` for ramps. Geometry downstream of an inserted piece moves; that is how real track behaves.
 - Pure modules (`parts`, `geometry`, `ops`, `fit`, `generate`, `reshape`, `util`, `state`) must not touch the DOM; tests import them directly.
 - New project fields go in `newProject()`; `normalizeProject()` deep-merges old files onto defaults so they keep loading.
-- Digital hardware is only ever swapped in for runs of standard straights of equal total length (CU = 1, lane change = 2, pit lane = 3), so it never changes geometry.
+- Digital hardware is only ever swapped in for runs of plain straights of equal total length, so it never changes geometry. Lengths count in `sys.units`: DIGITAL standard straight = 1 (CU = 1, lane change = 2, pit lane = 3); GO!!! 1/3 = 1, standard = 3 (connecting section = 1, lane change = 2), with leftover length padded by 1/3s.
+- Track systems: a layout is one system (`project.system`, missing = `'digital'`). Geometry (track width, lane offset) comes from each part via `dims(part)` — never hard-code `TRACK_W` / `LANE_OFF` in new code. DIGITAL's shelf stays at `lib.inventory`; others live in `lib.inventories[system]`; always go through `inventoryFor` / `app.inv()`. Custom parts carry `sys` (missing = DIGITAL). Switching saves the open layout and reopens `lib.lastLayout[system]`; it never converts pieces.
 - Generator reproducibility depends on a fixed `attempts` count, not wall time. Keep it that way.
 - One CSS file (`css/app.css`) with `light-dark()` tokens shared with RailFlow/StairFlow. The plan uses a fixed board palette (`PAL` in `view2d.js`) so exports look the same in any theme.
 - Every source file starts with a `// filename:` header.

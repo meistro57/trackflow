@@ -8,7 +8,7 @@
 // reads the same in light and dark themes and in exports.
 
 import { piecePolygon, offsetPt, shoulderRuns } from './geometry.js';
-import { TRACK_W, LANE_OFF, BORDER_W, KERB_W, KERB_STEP, BORDER_END } from './parts.js';
+import { BORDER_W, KERB_W, KERB_STEP, BORDER_END, dims } from './parts.js';
 import { len, getUnits, esc } from './util.js';
 
 export const PAL = {
@@ -58,7 +58,8 @@ export function drawPlan(ctx) {
   }
 
   const placed = model?.placed || [];
-  const half = TRACK_W / 2;
+  // one layout is one track system: take its geometry from the first piece
+  const D = dims(placed[0]?.part), half = D.trackW / 2, LANE_OFF = D.laneOff;
 
   // pit lane side bands go first (beside the track)
   for (const pl of placed) {
@@ -105,7 +106,7 @@ export function drawPlan(ctx) {
     const over = model.overlaps?.has(pl.i), off = model.offTable?.has(pl.i);
     const up = Math.max(pl.z0 || 0, pl.z1 || 0) > 0.01;
     const sp = pl.part.special;
-    const poly = piecePolygon(pl.pts);
+    const poly = piecePolygon(pl.pts, D.trackW);
     if (up && !opts.thumb) {
       const dz = 10 * Math.max(pl.z0, pl.z1);
       out.push(`<path d="${pathOf(poly, (x) => X(x) + dz, (y) => Y(y) + dz)}" fill="rgba(0,0,0,.28)" pointer-events="none"/>`);
@@ -114,7 +115,8 @@ export function drawPlan(ctx) {
     out.push(`<path data-i="${pl.i}" class="pc" d="${pathOf(poly, X, Y)}" fill="${fill}" stroke="${off ? PAL.off : PAL.edge}" stroke-width="${off ? 2.5 : 1}"${off ? ' stroke-dasharray="6 4"' : ''}/>`);
     if (sp === 'cu') {
       const a = pl.pts[0], b = pl.pts[pl.pts.length - 1];
-      const box = [offsetPt(a, half - 6), offsetPt(b, half - 6), offsetPt(b, half - 52), offsetPt(a, half - 52)];
+      const inset = D.trackW * 0.03, deep = D.trackW * 0.26;
+      const box = [offsetPt(a, half - inset), offsetPt(b, half - inset), offsetPt(b, half - deep), offsetPt(a, half - deep)];
       out.push(`<path d="${pathOf(box, X, Y)}" fill="${PAL.cu}" opacity=".85" pointer-events="none"/>`);
     }
     // lane slots: chicanes and hairpins pinch the lanes together
@@ -169,7 +171,7 @@ export function drawPlan(ctx) {
 
   // selection + gap + cursor
   const selPl = sel != null ? placed.find((p) => p.i === sel) : null;
-  if (selPl && !opts.thumb) out.push(`<path d="${pathOf(piecePolygon(selPl.pts), X, Y)}" fill="${PAL.sel}" fill-opacity=".18" stroke="${PAL.sel}" stroke-width="3" pointer-events="none"/>`);
+  if (selPl && !opts.thumb) out.push(`<path d="${pathOf(piecePolygon(selPl.pts, D.trackW), X, Y)}" fill="${PAL.sel}" fill-opacity=".18" stroke="${PAL.sel}" stroke-width="3" pointer-events="none"/>`);
   if (placed.length && model.closure && !model.closure.closed && !opts.thumb) {
     out.push(`<line x1="${r1(X(model.end.x))}" y1="${r1(Y(model.end.y))}" x2="${r1(X(model.start.x))}" y2="${r1(Y(model.start.y))}" stroke="${PAL.overlap}" stroke-width="2" stroke-dasharray="5 5" pointer-events="none"/>`);
   }

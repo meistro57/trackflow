@@ -102,7 +102,7 @@ export function reshapeLayout(layout, parts, inventory = {}, opts = {}) {
   // inventory left over once the pieces outside the window are counted
   const own = (sku) => (opts.unlimited ? UNLIMITED : inventory[sku] ?? 0);
   const plainSkus = opts.unlimited
-    ? (opts.skus?.length ? opts.skus : BASIC_SKUS).filter((s) => isPlain(parts.get(s)))
+    ? (opts.skus?.length ? opts.skus : parts.sys?.basic || BASIC_SKUS).filter((s) => parts.has(s) && isPlain(parts.get(s)))
     : [...parts.values()].filter((p) => isPlain(p) && own(p.sku) > 0).map((p) => p.sku);
   if (!plainSkus.length) return { ok: false, msg: 'No straights or curves on the shelf to reshape with.' };
 

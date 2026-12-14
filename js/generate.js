@@ -27,7 +27,7 @@ export function mulberry32(a) {
 }
 const pick = (rng, a) => a[Math.floor(rng() * a.length)];
 
-function buildSegment(rng, pool, curves, straights, T) {
+function buildSegment(rng, pool, curves, straights, T, stdSku = '20509') {
   const left = { ...pool };
   const seq = [];
   let rem = T, groups = 0;
@@ -37,7 +37,7 @@ function buildSegment(rng, pool, curves, straights, T) {
     for (let k = 0; k < n; k++) {
       const opts = straights.filter((s) => left[s.sku] > 0);
       if (!opts.length) return;
-      const std = opts.find((s) => s.sku === '20509');
+      const std = opts.find((s) => s.sku === stdSku);
       const s = std && rng() < 0.8 ? std : pick(rng, opts);
       seq.push({ sku: s.sku, dir: null }); left[s.sku]--;
     }
@@ -86,7 +86,7 @@ export function generateLayout(opts) {
   const { parts, inventory = {}, unlimited = false, table } = opts;
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
   const rng = mulberry32(seed);
-  const skus = (opts.skus || BASIC_SKUS).filter((s) => parts.has(s));
+  const skus = (opts.skus || parts.sys?.basic || BASIC_SKUS).filter((s) => parts.has(s));
   const have = (sku) => (unlimited ? 999 : (inventory[sku] ?? 0));
   const specials = opts.specials || { cu: true, lc: 1, pit: 0 };
   // a fixed attempt count (not a time budget) keeps a seed reproducible;
@@ -111,7 +111,7 @@ export function generateLayout(opts) {
     const k = pick(rng, folds);
     const pool = {};
     for (const p of curves.concat(straights)) pool[p.sku] = Math.floor(have(p.sku) / k);
-    const seg = buildSegment(rng, pool, curves, straights, 360 / k);
+    const seg = buildSegment(rng, pool, curves, straights, 360 / k, parts.sys?.std);
     if (!seg || !seg.length) continue;
     const pieces = [];
     for (let i = 0; i < k; i++) for (const p of seg) pieces.push({ ...p });

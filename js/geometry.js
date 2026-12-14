@@ -6,7 +6,7 @@
 // A layout is a chain of pieces { sku, dir: 'L'|'R', flip } laid end-to-end from
 // project.start. Curves turn left (CCW) for dir 'L' and right for dir 'R'.
 
-import { TRACK_W, LANE_OFF, BORDER_W, BORDER_END, BORDER_MAP, partLen, segLen, dirMode } from './parts.js';
+import { TRACK_W, BORDER_W, BORDER_END, BORDER_MAP, partLen, segLen, dirMode, dims, sysOf } from './parts.js';
 
 export const TAU = Math.PI * 2;
 export const rad = (d) => d * Math.PI / 180;
@@ -119,19 +119,19 @@ export function resolveLayout(project, parts, inventory = {}, { unlimited = fals
   const { placed, end, endZ } = chain(start, project.pieces || [], parts);
   const closure = placed.length ? closureOf(start, end) : { gap: 0, ang: 0, closed: false, near: false };
   const looped = closure.closed || closure.near;
-  const borders = borderPlan(placed, project.borders || 'off', looped);
+  const borders = borderPlan(placed, (parts.sys || sysOf(project.system)).borders === false ? 'off' : project.borders || 'off', looped);
 
   // samples + lanes + bbox
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let laneL = 0, laneR = 0, total = 0, turn = 0;
-  const half = TRACK_W / 2;
   for (const pl of placed) {
+    const { trackW, laneOff } = dims(pl.part), half = trackW / 2;
     pl.pts = samplePiece(pl.a, pl.part, pl.dir, 30, pl.flip);
     pl.s0 = total; total += pl.len;
     for (const g of segsOf(pl.part, pl.dir, pl.flip)) {
       if (g.kind === 'curve') {
         const s = g.dir === 'R' ? -1 : 1, th = rad(g.ang);
-        laneL += th * (g.r - s * LANE_OFF); laneR += th * (g.r + s * LANE_OFF);
+        laneL += th * (g.r - s * laneOff); laneR += th * (g.r + s * laneOff);
         turn += s * g.ang;
       } else { laneL += g.len; laneR += g.len; }
     }
@@ -261,7 +261,9 @@ export function shoulderRuns(placed, closed) {
 /** Pieces whose track bands collide with a non-neighbouring part of the layout. A bridge clears when decks differ enough. */
 export function findOverlaps(placed, closed, total) {
   const hits = new Set();
-  const cell = TRACK_W;
+  // one layout is one track system, so the widest band sets the scale
+  const W = placed.reduce((m, pl) => Math.max(m, dims(pl.part).trackW), 0) || TRACK_W;
+  const cell = W;
   const grid = new Map();
   const pts = [];
   for (const pl of placed) {
@@ -274,7 +276,7 @@ export function findOverlaps(placed, closed, total) {
     const key = `${Math.floor(p.x / cell)},${Math.floor(p.y / cell)}`;
     let a = grid.get(key); if (!a) grid.set(key, (a = [])); a.push(p);
   }
-  const lim = TRACK_W - 4, lim2 = lim * lim, along = TRACK_W * 1.6;
+  const lim = W - 4, lim2 = lim * lim, along = W * 1.6;
   for (const p of pts) {
     const gx = Math.floor(p.x / cell), gy = Math.floor(p.y / cell);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
@@ -304,8 +306,8 @@ export const CLEARANCE = 0.25;
 export function offTableSet(placed, table) {
   const out = new Set();
   if (!table || !(table.w > 0) || !(table.h > 0)) return out;
-  const half = TRACK_W / 2;
   for (const pl of placed) {
+    const half = dims(pl.part).trackW / 2;
     const wl = half + (pl.bL ? BORDER_W : 0), wr = half + (pl.bR ? BORDER_W : 0);
     for (const q of pl.pts) {
       let bad = false;
@@ -319,13 +321,16 @@ export function offTableSet(placed, table) {
 /** Human checks: closure, overlaps, table fit, inventory, digital hardware, bridges. */
 export function layoutIssues(m, project, parts) {
   const L = [];
+  const sys = parts.sys || sysOf(project.system);
+  const foreign = (project.pieces || []).filter((pc) => !parts.has(pc.sku));
+  if (foreign.length) L.push({ level: 'fail', title: `${foreign.length} piece(s) aren't ${sys.short} parts`, detail: `${[...new Set(foreign.map((pc) => pc.sku))].slice(0, 6).join(', ')} — left out of the plan. A layout uses one track system; remove them or switch systems.` });
   if (!m.placed.length) { L.push({ level: 'info', title: 'Empty layout', detail: 'Add parts from the library, trace a shape, or generate one.' }); return L; }
   if (m.closure.closed) L.push({ level: 'ok', title: 'Loop closes', detail: `Gap ${Math.round(m.closure.gap)} mm, ${m.closure.ang.toFixed(1)}° — inside joint play.` });
   else if (m.closure.near) L.push({ level: 'warn', title: 'Loop nearly closes', detail: `Gap ${Math.round(m.closure.gap)} mm at ${m.closure.ang.toFixed(1)}°. Joints can usually flex this much, but check it on the table.` });
   else L.push({ level: 'fail', title: 'Loop is open', detail: `End is ${Math.round(m.closure.gap)} mm from the start, heading off by ${m.closure.ang.toFixed(0)}°.` });
   if (Math.abs(m.endZ) > 0.01) L.push({ level: 'fail', title: 'Loop ends at a different height', detail: `The track finishes ${m.endZ > 0 ? 'up' : 'down'} ${Math.abs(m.endZ)} deck(s). Every crossing ramp up needs a ramp down.` });
   if (m.minZ < -0.01) L.push({ level: 'fail', title: 'Ramp dips below the table', detail: 'A crossing ramp goes down from table level. Flip it to climb instead.' });
-  if (m.overlaps.size) L.push({ level: 'fail', title: 'Track overlaps itself', detail: `${m.overlaps.size} piece(s) collide — shown in red. Use crossing ramps (20587) to lift one track over the other.` });
+  if (m.overlaps.size) L.push({ level: 'fail', title: 'Track overlaps itself', detail: `${m.overlaps.size} piece(s) collide — shown in red. ${sys.id === 'go' ? 'GO!!! flyovers and crossings aren\'t in the planner yet, so reroute this stretch.' : 'Use crossing ramps (20587) to lift one track over the other.'}` });
   if (m.elevated) L.push({ level: 'info', title: `${m.elevated} piece(s) up on supports`, detail: 'Track between ramps rides a deck up. Supports are not counted in the parts list.' });
   if (m.offTable.size) L.push({ level: 'warn', title: 'Hangs off the table', detail: `${m.offTable.size} piece(s) run past the table edge.` });
   const trackShort = m.shortages.filter((s) => !s.border), borderShort = m.shortages.filter((s) => s.border);
@@ -336,6 +341,11 @@ export function layoutIssues(m, project, parts) {
   if (borderShort.length) L.push({ level: 'warn', title: `Shoulders short (${borderShort.reduce((a, s) => a + s.short, 0)} pieces)`, detail: 'See the To buy tab. Shoulders are looks and car catchers, not needed to run.' });
   const skus = m.placed.map((p) => p.part);
   const cu = skus.filter((p) => p.special === 'cu').length;
+  if (sys.id === 'go') {
+    if (!cu) L.push({ level: 'warn', title: 'No connecting section', detail: 'GO!!! needs one 61666 connecting section in the loop — the transformer and controllers plug in there.' });
+    else if (cu > 1) L.push({ level: 'warn', title: `${cu} connecting sections`, detail: 'One connecting section powers the track.' });
+    return L;
+  }
   if (!cu) L.push({ level: 'warn', title: 'No Control Unit straight', detail: 'DIGITAL 132 needs one 30352 Control Unit section in the loop.' });
   else if (cu > 1) L.push({ level: 'warn', title: `${cu} Control Unit straights`, detail: 'Only one Control Unit drives a track.' });
   const lc = skus.filter((p) => p.special === 'lc').length;
@@ -377,7 +387,7 @@ export function centerStart(start, pieces, parts, table) {
   const { placed } = chain(start, pieces, parts);
   if (!placed.length || !table) return start;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const pl of placed) for (const q of samplePiece(pl.a, pl.part, pl.dir, 60, pl.flip)) for (const d of [TRACK_W / 2, -TRACK_W / 2]) {
+  for (const pl of placed) for (const q of samplePiece(pl.a, pl.part, pl.dir, 60, pl.flip)) for (const d of [dims(pl.part).trackW / 2, -dims(pl.part).trackW / 2]) {
     const [x, y] = offsetPt(q, d); minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
   }
   return { x: start.x + table.w / 2 - (minX + maxX) / 2, y: start.y + table.h / 2 - (minY + maxY) / 2, h: start.h };

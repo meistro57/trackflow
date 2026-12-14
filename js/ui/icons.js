@@ -2,7 +2,7 @@
 // Line icons (same stroke style as RailFlow/StairFlow) and part thumbnails.
 
 import { samplePiece, piecePolygon, offsetPt } from '../geometry.js';
-import { TRACK_W, LANE_OFF } from '../parts.js';
+import { dims } from '../parts.js';
 
 const P = {
   file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>',
@@ -44,12 +44,13 @@ export function partThumb(part, dir = 'L') {
     const stripes = Array.from({ length: 8 }, (_, k) => `<rect x="${8 + k * 10}" y="24" width="10" height="12" fill="${k % 2 ? '#f4f4f4' : '#d6342c'}"/>`).join('');
     return `<svg viewBox="0 0 96 60" class="pthumb" aria-hidden="true">${stripes}</svg>`;
   }
-  const pts = samplePiece({ x: 0, y: 0, h: 0 }, part, dir, 25);
-  const poly = piecePolygon(pts);
+  const D = dims(part), TRACK_W = D.trackW, LANE_OFF = D.laneOff, k = TRACK_W / 198;
+  const pts = samplePiece({ x: 0, y: 0, h: 0 }, part, dir, 25 * k);
+  const poly = piecePolygon(pts, TRACK_W);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of poly) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
   // keep a common scale so a 1/4 straight looks short next to a full straight
-  const span = Math.max(maxX - minX, maxY - minY, 700);
+  const span = Math.max(maxX - minX, maxY - minY, 700 * k);
   const W = 96, H = 60, s = Math.min((W - 8) / span, (H - 8) / Math.max(maxY - minY, TRACK_W)) ;
   const ox = (W - (maxX - minX) * s) / 2 - minX * s, oy = (H + (maxY - minY) * s) / 2 + minY * s;
   const P2 = (a) => a.map(([x, y]) => `${(x * s + ox).toFixed(1)},${(oy - y * s).toFixed(1)}`).join(' ');
@@ -57,7 +58,7 @@ export function partThumb(part, dir = 'L') {
   let extra = '';
   const pinch = part.special === 'chicane' ? 0.7 : part.special === 'hairpin' ? 0.75 : 0, nn = pts.length - 1;
   for (const o of [LANE_OFF, -LANE_OFF]) extra += `<polyline points="${P2(pts.map((q, k) => offsetPt(q, o * (1 - pinch * Math.sin(Math.PI * k / nn) ** 2))))}" fill="none" stroke="#8f99a4" stroke-width="1"/>`;
-  if (part.special === 'cu') extra += `<polyline points="${P2([offsetPt(pts[0], 70), offsetPt(pts[pts.length - 1], 70)])}" stroke="#e0592a" stroke-width="${Math.max(2, 40 * s)}" fill="none"/>`;
+  if (part.special === 'cu') extra += `<polyline points="${P2([offsetPt(pts[0], 70 * k), offsetPt(pts[pts.length - 1], 70 * k)])}" stroke="#e0592a" stroke-width="${Math.max(2, 40 * k * s)}" fill="none"/>`;
   if (part.special === 'lc' && part.kind === 'compound') {
     const ins = part.turn === 'R' ? -1 : 1, a = part.lc === 'IO' ? ins : -ins, n = pts.length - 1;
     const seg = []; for (let k = Math.round(n * .2); k <= Math.round(n * .8); k++) { const f = (k - n * .2) / (n * .6); seg.push(offsetPt(pts[k], LANE_OFF * (a - 2 * a * f))); }

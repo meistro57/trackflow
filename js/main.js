@@ -2,13 +2,13 @@
 // App wiring: store -> resolveLayout -> plan view, panels, summary, top bar.
 // Exposes the live app as window.trackflow for console poking.
 
-import { partIndex, BASIC_SKUS, UNLIMITED, dirMode } from './parts.js';
+import { partIndex, UNLIMITED, dirMode, sysOf, SYSTEMS, SYSTEM_IDS } from './parts.js';
 import { resolveLayout, transformPose, centerStart, rad, shelfUse } from './geometry.js';
 import { fitTrace } from './fit.js';
 import { generateLayout } from './generate.js';
 import { applySpecials, rotateChainTo, reverseChain, mirrorChain, cuIndex } from './ops.js';
 import { reshapeLayout, bendPreview } from './reshape.js';
-import { createStore, newProject, defaultLib, normalizeProject, normalizeLib } from './state.js';
+import { createStore, newProject, defaultLib, normalizeProject, normalizeLib, inventoryFor, planSwitch } from './state.js';
 import { storage } from './storage.js';
 import { View2D, planSVG } from './view2d.js';
 import { createPanels } from './ui/panels.js';
@@ -28,9 +28,13 @@ if (project) project = normalizeProject(project); else { project = newProject();
 
 const store = createStore(project, lib);
 const app = {
-  store, parts: partIndex(lib.custom), model: null, sel: null, mode: 'select',
+  store, parts: partIndex(lib.custom, project.system), model: null, sel: null, mode: 'select',
   fitResult: null, genResult: null,
 };
+/** Track system of the open layout, and the shelf that goes with it. */
+app.sys = () => sysOf(store.project.system);
+app.inv = () => inventoryFor(store.lib, store.project.system);
+const reindex = () => { app.parts = partIndex(store.lib.custom, store.project.system); };
 window.trackflow = app;
 
 const view = new View2D(document.getElementById('view2d'), {
@@ -48,7 +52,7 @@ const summary = createSummary(app);
 // ---------------- pipeline ----------------
 function recompute() {
   const { project: p, lib: l } = store;
-  app.model = resolveLayout(p, app.parts, l.inventory, { unlimited: l.unlimited });
+  app.model = resolveLayout(p, app.parts, app.inv(), { unlimited: l.unlimited });
   if (app.sel != null && app.sel >= p.pieces.length) app.sel = p.pieces.length ? p.pieces.length - 1 : null;
   view.set({ model: app.model, project: p, sel: app.sel, opts: { grid: l.grid, arrows: l.arrows, labels: true } });
   summary.render();
@@ -63,9 +67,9 @@ const saveCurrent = debounce(() => {
   setSave(r === 'nobg' ? 'Saved (image too big to keep)' : r ? 'Autosaved' : 'Could not save');
 }, 500);
 store.on((what) => {
-  if (what === 'library') { storage.saveLib(store.lib); app.parts = partIndex(store.lib.custom); }
+  if (what === 'library') { storage.saveLib(store.lib); reindex(); }
   else saveCurrent();
-  if (what === 'load' || what === 'history') { app.sel = null; panels.render(); }
+  if (what === 'load' || what === 'history') { reindex(); app.sel = null; app.fitResult = null; app.genResult = null; syncSystem(); panels.render(); }
   schedule();
 });
 function setSave(t) { document.getElementById('saveState').textContent = t; }
@@ -84,7 +88,7 @@ app.insert = (sku, dir) => {
   const at = app.sel == null ? store.project.pieces.length : app.sel + 1;
   store.set((p) => { p.pieces.splice(at, 0, dir ? { sku, dir } : { sku, dir: null }); });
   app.sel = at === store.project.pieces.length - 1 ? null : at;
-  const own = store.lib.inventory[sku] ?? 0, used = store.project.pieces.filter((x) => x.sku === sku).length;
+  const own = app.inv()[sku] ?? 0, used = store.project.pieces.filter((x) => x.sku === sku).length;
   if (!store.lib.unlimited && used > own) toast(`Over inventory: ${used} used, ${own} owned`);
 };
 app.remove = (i = app.sel) => {
@@ -107,7 +111,7 @@ app.flip = (i = app.sel) => {
 };
 app.reshape = (grab, to) => {
   const t0 = performance.now();
-  const r = reshapeLayout(store.project, app.parts, store.lib.inventory, { grab, to, unlimited: store.lib.unlimited, skus: store.project.fit.skus });
+  const r = reshapeLayout(store.project, app.parts, app.inv(), { grab, to, unlimited: store.lib.unlimited, skus: store.project.fit.skus });
   if (!r.ok) { view.render(); if (!r.tiny) toast(r.msg, 4500); return; }
   store.set((p) => { p.start = r.start; p.pieces = r.pieces; });
   app.sel = null;
@@ -149,13 +153,13 @@ app.runFit = () => {
   toast('Fitting track…', 8000);
   setTimeout(() => {
     const t0 = performance.now();
-    const r = fitTrace(p.trace.pts, app.parts, store.lib.inventory, { skus: p.fit.skus, closed: p.trace.closed, unlimited: store.lib.unlimited });
+    const r = fitTrace(p.trace.pts, app.parts, app.inv(), { skus: p.fit.skus, closed: p.trace.closed, unlimited: store.lib.unlimited });
     r.ms = performance.now() - t0;
     app.fitResult = r;
     if (r.ok) {
       let pieces = r.pieces, start = r.start;
       if (p.fit.specials) {
-        const have = (sku) => (store.lib.unlimited ? UNLIMITED : store.lib.inventory[sku] ?? 0);
+        const have = (sku) => (store.lib.unlimited ? UNLIMITED : app.inv()[sku] ?? 0);
         pieces = applySpecials(pieces, app.parts, have, p.gen.specials).pieces;
         const ci = cuIndex(pieces, app.parts);
         if (ci > 0 && r.closure.closed) ({ start, pieces } = rotateChainTo(start, pieces, app.parts, ci));
@@ -173,7 +177,7 @@ app.runGenerate = () => {
   toast('Rolling layouts…', 8000);
   setTimeout(() => {
     const seed = g.seed ? +g.seed : Math.floor(Math.random() * 1e9);
-    const r = generateLayout({ parts: app.parts, inventory: store.lib.inventory, unlimited: store.lib.unlimited, table: p.table, fold: g.fold === 'auto' || g.fold === 'free' ? g.fold : +g.fold, skus: g.skus, specials: g.specials, seed, minLength: g.minLength, direction: g.direction });
+    const r = generateLayout({ parts: app.parts, inventory: app.inv(), unlimited: store.lib.unlimited, table: p.table, fold: g.fold === 'auto' || g.fold === 'free' ? g.fold : +g.fold, skus: g.skus, specials: g.specials, seed, minLength: g.minLength, direction: g.direction });
     app.genResult = r;
     if (r.ok) {
       r.picked = r.alts?.findIndex((a) => a.pieces.length === r.pieces.length && a.length === r.length) ?? -1;
@@ -191,7 +195,7 @@ app.pickAlt = (k) => {
   app.sel = null;
 };
 app.openInventory = () => openInventory(app);
-app.afterLibrary = () => { app.parts = partIndex(store.lib.custom); panels.render(); schedule(); };
+app.afterLibrary = () => { reindex(); panels.render(); schedule(); };
 app.copyShopping = (rows) => copyText(rows.map((r) => `${r.packs} x ${r.sku} ${r.p?.name || ''} (${r.p?.pack || 1}/pack) — short ${r.short}`).join('\n'));
 app.loadBackground = () => {
   const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
@@ -216,6 +220,40 @@ app.loadBackground = () => {
   };
   i.click();
 };
+
+// ---------------- track system ----------------
+// A layout belongs to one system. Switching never converts pieces: the open
+// layout is saved (if it has any track), and the last layout of the other
+// system reopens — or a fresh one starts — with that system's own shelf.
+app.switchSystem = (id) => {
+  const cur = store.project;
+  const plan = planSwitch(cur, store.lib, id, (k) => storage.load(k));
+  if (!plan) return;
+  if (plan.save) storage.save(plan.save);
+  if (plan.fresh) seedStarter(plan.next);
+  store.setLib((l) => { l.lastLayout = plan.lastLayout; });
+  app.fitResult = null; app.genResult = null;
+  if (app.mode === 'drag' || app.mode === 'trace') app.setMode('select');
+  store.replace(plan.next);
+  requestAnimationFrame(() => view.fit());
+  const sys = sysOf(plan.to);
+  toast(`${sys.brand} (${sys.scale}) — its own parts and shelf${plan.save ? `. “${cur.name}” is saved in Open…` : ''}`, 4000);
+};
+/** Put a closed loop from the system's shelf on a fresh layout so the board is not empty. */
+function seedStarter(p) {
+  const parts = partIndex(store.lib.custom, p.system), sys = sysOf(p.system);
+  const r = generateLayout({ parts, inventory: inventoryFor(store.lib, p.system), table: p.table, skus: sys.basic, specials: p.gen.specials, seed: 132, fold: 2, attempts: 1500, minLength: p.gen.minLength });
+  if (r.ok) { p.start = r.start; p.pieces = r.pieces; p.name = sys.id === 'go' ? 'GO!!! starter loop' : 'Starter loop'; }
+}
+const $sys = document.getElementById('sysPill');
+$sys.innerHTML = SYSTEM_IDS.map((id) => `<button type="button" data-sys="${id}" aria-pressed="false" title="${esc(SYSTEMS[id].brand)} · ${esc(SYSTEMS[id].scale)}"><span class="l">${esc(SYSTEMS[id].label)}</span><span class="s">${esc(SYSTEMS[id].short)}</span></button>`).join('');
+$sys.querySelectorAll('[data-sys]').forEach((b) => { b.onclick = () => app.switchSystem(b.dataset.sys); });
+function syncSystem() {
+  const sys = app.sys();
+  $sys.querySelectorAll('[data-sys]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sys === sys.id)));
+  document.documentElement.dataset.system = sys.id;
+  document.title = `TrackFlow — ${sys.brand} layout planner`;
+}
 
 // ---------------- top bar ----------------
 const $name = document.getElementById('projName');
@@ -243,7 +281,7 @@ function topbar() {
   const g = document.getElementById('useChip');
   g.hidden = !!store.lib.unlimited;
   if (!g.hidden) {
-    const u = shelfUse(m.counts, store.lib.inventory, app.parts);
+    const u = shelfUse(m.counts, app.inv(), app.parts);
     const pct = Math.round(u.pct);
     document.getElementById('usePct').textContent = `${pct}%`;
     document.getElementById('useArc').setAttribute('stroke-dasharray', `${Math.min(100, u.pct).toFixed(1)} 100`);
@@ -337,7 +375,7 @@ function applyTheme() { const t = store.lib.theme; if (t === 'auto') delete docu
 // ---------------- files ----------------
 async function newLayout() {
   if (store.project.pieces.length && !(await confirmBox('Start a new layout? The current one stays in Open… if you saved it.', { ok: 'New layout' }))) return;
-  const p = newProject(); p.table = { ...store.project.table };
+  const p = newProject(store.project.system); p.table = { ...store.project.table };
   app.fitResult = null; app.genResult = null;
   store.replace(p); view.fit();
 }
@@ -347,7 +385,7 @@ function openList() {
   const list = storage.list();
   const api = openDialog({
     title: 'Open layout', narrow: true,
-    body: list.length ? `<div class="projlist">${list.map((r) => `<div class="projrow"><div><b>${esc(r.name)}</b><span>${r.pieces} pieces · ${new Date(r.updatedAt).toLocaleString()}</span></div><button class="btn small" data-open="${r.id}">Open</button><button class="btn small ghost danger" data-del="${r.id}" aria-label="Delete">${icon('trash')}</button></div>`).join('')}</div>`
+    body: list.length ? `<div class="projlist">${list.map((r) => `<div class="projrow"><div><b>${esc(r.name)}</b><span>${esc(sysOf(r.system).short)} · ${r.pieces} pieces · ${new Date(r.updatedAt).toLocaleString()}</span></div><button class="btn small" data-open="${r.id}">Open</button><button class="btn small ghost danger" data-del="${r.id}" aria-label="Delete">${icon('trash')}</button></div>`).join('')}</div>`
       : '<div class="empty">Nothing saved yet. File › Save keeps a layout here (in this browser).</div>',
   });
   api.root.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => { const p = storage.load(b.dataset.open); if (!p) return toast('Could not read that layout'); store.replace(normalizeProject(p)); api.close(); view.fit(); }; });
@@ -366,7 +404,7 @@ async function importLayout() {
 const slug = () => (store.project.name || 'layout').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'layout';
 function partsCSV() {
   const rows = [['sku', 'name', 'used', 'owned', 'short', 'pack']];
-  for (const [sku, n] of Object.entries(app.model.counts)) { const p = app.parts.get(sku); const have = store.lib.inventory[sku] ?? 0; rows.push([sku, p?.name || '', n, have, Math.max(0, n - have), p?.pack || 1]); }
+  for (const [sku, n] of Object.entries(app.model.counts)) { const p = app.parts.get(sku); const have = app.inv()[sku] ?? 0; rows.push([sku, p?.name || '', n, have, Math.max(0, n - have), p?.pack || 1]); }
   return rows.map((r) => r.map((v) => /[",]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(',')).join('\n');
 }
 function layoutSVG() { return planSVG(store.project, app.model, { W: 1600, H: 1000, title: `${store.project.name} — ${len(app.model.lanes.avg)} lap · ${app.model.placed.length} pieces` }); }
@@ -407,7 +445,7 @@ function printSheet() {
     <p>Lap ${esc(len(m.lanes.avg))} (left ${esc(len(m.lanes.left))}, right ${esc(len(m.lanes.right))}) · footprint ${m.bbox ? `${esc(len(m.bbox.w))} × ${esc(len(m.bbox.h))}` : '—'} · table ${esc(len(store.project.table.w))} × ${esc(len(store.project.table.h))} · ${m.placed.length} pieces</p>
     ${planSVG(store.project, m, { W: 1200, H: 760 })}
     <h3>Parts</h3><table><thead><tr><th>Sku</th><th>Part</th><th class="n">Qty</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="foot">TrackFlow v${VERSION} · Carrera DIGITAL 132 · plan to scale; check joints on the table.</div></div>`;
+    <div class="foot">TrackFlow v${VERSION} · ${esc(app.sys().brand)} ${esc(app.sys().scale)} · plan to scale; check joints on the table.</div></div>`;
   setTimeout(() => window.print(), 50);
 }
 
@@ -418,6 +456,7 @@ function openHelp() {
     <h2>Build by hand</h2><p>Click parts on the <b>Build</b> tab. Each one snaps onto the orange arrow — the open end, or right after the selected piece. Curves add turning left (↰) or right (↱); double-click a curve or press <code>F</code> to flip it. The red dashed line shows how far the loop is from closing.</p>
     <h2>Trace</h2><p>Pick <b>Trace</b> above the plan and drag the centerline you want. Finish near the start for a loop. Optional: load a photo or sketch, set its real width, and trace over it. Then <b>Fit track to trace</b> — TrackFlow searches piece-by-piece for the chain that hugs your line, then tries to swap the last few pieces so the loop shuts.</p>
     <h2>Generate</h2><p>Set the table size, pick a shape, and roll. Symmetric shapes always close exactly. Everything respects your inventory unless <i>Unlimited planning</i> is on in Inventory.</p>
+    <h2>Track system</h2><p>The switch at the top left picks <b>DIGITAL / EVOLUTION</b> (1:32) or <b>GO!!!</b> (1:43). Each system has its own parts, shelf and layouts; switching saves the open layout and brings back the last one you had in the other system. In GO!!! mode, Inventory › Starter set loads the track from a boxed set.</p>
     <h2>Race</h2><p>With the Carrera AppConnect dongle plugged into your Control Unit, open TrackFlow in Chrome or Edge, go to the <b>Race</b> tab and Connect. You get live laps, best laps, gaps and fuel, and can press Start, Pace car and Reset from the app. No dongle handy? Try the Simulator.</p>
     <h2>Keys</h2><ul><li><code>Del</code> remove selected · <code>F</code> flip · <code>Esc</code> back to adding at the end</li><li><code>V</code> select · <code>M</code> move · <code>T</code> trace · <code>Shift+F</code> zoom to fit</li><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo / redo · <code>Ctrl+S</code> save</li></ul>
     <h2>Saving</h2><p>Everything lives in this browser (GitHub Pages has no server). Use Export › Layout file to move a layout between machines, and Inventory › Export shelf for your parts counts.</p></div>`,
@@ -426,6 +465,7 @@ function openHelp() {
 function openPartNotes() {
   openDialog({
     title: 'About the part data', body: `<div class="md">
+    <h2>DIGITAL / EVOLUTION (1:32 / 1:24)</h2>
     <p>Geometry is from Carrera's published figures for the 1:24 / 1:32 track system (DIGITAL 132, DIGITAL 124 and EVOLUTION share it):</p>
     <ul><li>Track width ${esc(len(198))}; lanes ${esc(len(100))} apart.</li>
     <li>Standard straight ${esc(len(345))}; 1/3 = ${esc(len(115))}; 1/4 = ${esc(len(86.25))}.</li>
@@ -437,6 +477,14 @@ function openPartNotes() {
     <li>Shoulders: pick None / Curves only / All the way on the Build tab. Counts follow the curve or straight under them, plus end pieces (20598) wherever a run of curbs stops.</li>
     <li>High-banked curves share the flat curves' footprint; TrackFlow draws them in plan only.</li></ul>
     <p>Not modelled yet: the four-part chicanes 30350/30351, the pit-lane extension 30341, and bridge supports. Add anything else as a <b>custom part</b> in Inventory. Retail pack sizes drive the To buy list — check them against your dealer.</p>
+    <h2>Carrera GO!!! (1:43)</h2>
+    <p>GO!!!, GO!!! Plus and DIGITAL 143 share one track. Figures from go143.de and gokarli.de, which agree with each other:</p>
+    <ul><li>Track width ${esc(len(114))}; lanes ${esc(len(60))} apart.</li>
+    <li>Standard straight (61602) ${esc(len(342))}; 1/2 (61656) ${esc(len(171))}; 1/3 (61658) ${esc(len(114))}; compensation straight ${esc(len(100))}.</li>
+    <li>Curve centerline radii: R1 ${esc(len(171))} (1/90° 61603, 1/45° 61611), R2 ${esc(len(285))} (2/45° 61617), R3 ${esc(len(399))} (3/45° 61645). Banked 1/45° and 2/45° follow R1 and R2.</li>
+    <li>Connecting section (61666) and mechanical lap counter (88107) are 1/3 straights. Lane change (61609) and narrow section (61610) are ${esc(len(228))}, two 1/3s. The lane change curve (61655) has a 1/90° curve's footprint.</li>
+    <li>Not in the planner yet: loops (61613), flyovers, the crossing (61616) and the 61647 chicane — there is no published plan geometry for them. The set picker lists them separately.</li>
+    <li>Starter-set contents come from retailer listings of the box, linked in Inventory › Starter set.</li></ul>
     <p>Joint play: TrackFlow treats a loop as closed within ${esc(len(10))} and 2°, and “nearly closed” within ${esc(len(30))} and 4°. Real track flexes a little; tighter is better.</p></div>`,
   });
 }
@@ -472,11 +520,8 @@ document.addEventListener('keydown', (e) => {
 // ---------------- start ----------------
 applyTheme();
 buildMenus();
-if (first) {
-  // seed a closed starter loop from the starter shelf so the board is not empty
-  const r = generateLayout({ parts: app.parts, inventory: store.lib.inventory, table: store.project.table, skus: BASIC_SKUS, specials: { cu: true, lc: 1, pit: 0 }, seed: 132, fold: 2, attempts: 1500 });
-  if (r.ok) { store.project.start = r.start; store.project.pieces = r.pieces; store.project.name = 'Starter loop'; }
-}
+if (first) seedStarter(store.project);
+syncSystem();
 recompute();
 panels.render();
 requestAnimationFrame(() => view.fit());

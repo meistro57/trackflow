@@ -1,9 +1,10 @@
 // filename: js/ops.js
 // Whole-layout edits that are pure functions of (start, pieces): re-anchor the
 // loop at a piece, reverse driving direction, mirror, and drop digital hardware
-// (Control Unit, lane changes, pit lane) into runs of standard straights.
+// (Control Unit, lane changes, pit lane) into runs of plain straights.
 
 import { chain, wrap } from './geometry.js';
+import { sysOf } from './parts.js';
 
 /** Make piece `idx` the first piece; the start pose moves to that piece's entry. */
 export function rotateChainTo(start, pieces, parts, idx) {
@@ -49,41 +50,86 @@ export function mirrorChain(start, pieces, parts) {
 const STD_SKU = '20509';
 
 /**
- * Swap runs of standard straights for digital hardware.
+ * Swap runs of plain straights for hardware: Control Unit / connecting section,
+ * lane changes, pit lane. Each system says which straights count and how long
+ * they are in swap units (`sys.units`): DIGITAL swaps standard straights one for
+ * one; GO!!! counts a standard straight as three 1/3s, and pads any length the
+ * swap frees with 1/3 straights (`sys.fill`) so geometry never changes.
  * want: { cu: bool, lc: number, pit: number }
  * have(sku) -> how many of that sku may still be used.
  * Returns { pieces, placed: {cu, lc, pit}, notes: [] }.
  */
 export function applySpecials(pieces, parts, have, want = {}) {
+  const sys = parts.sys || sysOf('digital');
+  const U = sys.units;
   const out = pieces.map((p) => ({ ...p }));
   const placed = { cu: 0, lc: 0, pit: 0 };
   const notes = [];
   const usedNow = (sku) => out.filter((p) => p.sku === sku).length;
   const left = (sku) => have(sku) - usedNow(sku);
+  const unitsOf = (sku) => Math.round((parts.get(sku)?.len || 0) / sys.unitLen);
 
-  // find runs of standard straights (index ranges); a run may wrap around for closed loops
+  // runs of swappable straights: { i, n pieces, u units }, biggest first
   const runs = () => {
     const r = []; let i = 0;
     while (i < out.length) {
-      if (out[i].sku !== STD_SKU) { i++; continue; }
-      let j = i; while (j < out.length && out[j].sku === STD_SKU) j++;
-      r.push({ i, n: j - i }); i = j;
+      if (!U[out[i].sku]) { i++; continue; }
+      let j = i, u = 0; while (j < out.length && U[out[j].sku]) u += U[out[j++].sku];
+      r.push({ i, n: j - i, u }); i = j;
     }
-    return r.sort((a, b) => b.n - a.n);
+    return r.sort((a, b) => b.u - a.u);
   };
-  const replace = (at, n, sku, extra = {}) => { out.splice(at, n, { sku, dir: null, ...extra }); };
+  // fillers that make up `units` from what is left on the shelf, plus pieces freed by the swap
+  const fillers = (units, freed) => {
+    const got = [];
+    for (const f of sys.fill) {
+      let can = left(f) + (freed[f] || 0);
+      while (units >= U[f] && can > 0) { got.push(f); units -= U[f]; can--; }
+    }
+    return units === 0 ? got : null;
+  };
+  // swap `sku` (need units) into the first run that takes it; bias 1 centres a single piece like the CU always has
+  const swapIn = (sku, need, bias = 0) => {
+    for (const run of runs()) {
+      if (run.u < need) continue;
+      const target = run.i + Math.floor((run.n - need + bias) / 2);
+      let best = null;
+      for (let a = run.i; a < run.i + run.n; a++) {
+        let b = a, u = 0;
+        while (b < run.i + run.n && u < need) u += U[out[b++].sku];
+        if (u < need) break;
+        const freed = {};
+        for (let k = a; k < b; k++) freed[out[k].sku] = (freed[out[k].sku] || 0) + 1;
+        const pad = fillers(u - need, freed);
+        if (!pad) continue;
+        const key = [u - need, Math.abs(a - target)];
+        if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1])) best = { a, b, pad, key };
+      }
+      if (best) { out.splice(best.a, best.b - best.a, { sku, dir: null }, ...best.pad.map((f) => ({ sku: f, dir: null }))); return true; }
+    }
+    return false;
+  };
+  const stdName = parts.get(sys.std)?.name.toLowerCase() || 'standard straight';
 
   const pitWant = Math.min(2, want.pit | 0);
   for (let k = 0; k < pitWant; k++) {
-    if (left('30356') <= 0) { notes.push('No pit lane in inventory.'); break; }
-    const run = runs().find((r) => r.n >= 3);
-    if (!run) { notes.push('Pit lane needs 3 standard straights in a row.'); break; }
-    replace(run.i + Math.floor((run.n - 3) / 2), 3, '30356'); placed.pit++;
+    if (!sys.pit || !parts.has(sys.pit)) { notes.push(`${sys.short} has no pit lane.`); break; }
+    if (left(sys.pit) <= 0) { notes.push('No pit lane in inventory.'); break; }
+    if (!swapIn(sys.pit, unitsOf(sys.pit))) { notes.push('Pit lane needs 3 standard straights in a row.'); break; }
+    placed.pit++;
   }
 
-  const lcOrder = ['30347', '30345', '30343', '20517'];
-  // a lane-change curve replaces a standard straight + an R1 60° curve (either order)
+  // DIGITAL: a lane-change curve replaces a standard straight + an R1 60° curve (either order)
   const curveLC = () => {
+    if (sys.lcCurve) {
+      // GO!!!: the lane-change curve has the same footprint as a plain curve
+      for (const p of out) {
+        const sku = sys.lcCurve[p.sku];
+        if (sku && parts.has(sku) && left(sku) > 0) { p.sku = sku; return true; }
+      }
+      return false;
+    }
+    if (sys.id !== 'digital') return false;
     for (let i = 0; i + 1 < out.length; i++) {
       const a = out[i], b = out[i + 1];
       const pair = a.sku === STD_SKU && b.sku === '20571' ? { d: b.dir, flip: false } : a.sku === '20571' && b.sku === STD_SKU ? { d: a.dir, flip: true } : null;
@@ -97,25 +143,24 @@ export function applySpecials(pieces, parts, have, want = {}) {
     return false;
   };
   for (let k = 0; k < (want.lc | 0); k++) {
-    const sku = lcOrder.find((s) => parts.has(s) && left(s) > 0);
-    const need = sku ? Math.round(parts.get(sku).len / 345) : 0;
-    const run = sku ? runs().find((r) => r.n >= need) : null;
-    if (run) { replace(run.i + Math.floor((run.n - need) / 2), need, sku); placed.lc++; continue; }
+    const sku = sys.lc.find((s) => parts.has(s) && left(s) > 0);
+    const need = sku ? unitsOf(sku) : 0;
+    if (sku && swapIn(sku, need)) { placed.lc++; continue; }
     if (curveLC()) { placed.lc++; continue; }
-    notes.push(sku ? `Lane change needs ${need} standard straight(s) in a row, or a straight next to an R1 60° curve for a lane-change curve.` : 'Out of lane-change sections.');
+    notes.push(!sku ? 'Out of lane-change sections.'
+      : sys.id === 'digital' ? `Lane change needs ${need} standard straight(s) in a row, or a straight next to an R1 60° curve for a lane-change curve.`
+      : `Lane change needs ${len2(need * sys.unitLen)} of straights in a row.`);
     break;
   }
 
   if (want.cu && !out.some((p) => parts.get(p.sku)?.special === 'cu')) {
-    if (left('30352') <= 0) notes.push('No Control Unit straight in inventory.');
-    else {
-      const run = runs()[0];
-      if (!run) notes.push('Control Unit needs one standard straight to replace.');
-      else { replace(run.i + Math.floor(run.n / 2), 1, '30352'); placed.cu++; }
-    }
+    if (left(sys.cu) <= 0) notes.push(`No ${sys.cuName} in inventory.`);
+    else if (swapIn(sys.cu, unitsOf(sys.cu), 1)) placed.cu++;
+    else notes.push(sys.id === 'digital' ? 'Control Unit needs one standard straight to replace.' : `The ${sys.cuName} needs a 1/3 straight, or a ${stdName} and two spare 1/3s, to replace.`);
   }
   return { pieces: out, placed, notes };
 }
+const len2 = (mm) => `${Math.round(mm)} mm`;
 
 /** Index of the Control Unit piece (or -1). */
 export function cuIndex(pieces, parts) { return pieces.findIndex((p) => parts.get(p.sku)?.special === 'cu'); }

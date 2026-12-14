@@ -25,7 +25,7 @@ export const storage = {
     const ok = write(K.p(p.id), p);
     if (!ok) return false;
     const idx = (read(K.idx) || []).filter((r) => r.id !== p.id);
-    idx.push({ id: p.id, name: p.name, updatedAt: Date.now(), pieces: p.pieces.length });
+    idx.push({ id: p.id, name: p.name, updatedAt: Date.now(), pieces: p.pieces.length, system: p.system || 'digital' });
     write(K.idx, idx);
     return ok;
   },
