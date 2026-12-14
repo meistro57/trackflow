@@ -95,11 +95,21 @@ cd trackflow
 ./pi/install.sh --kiosk     # drop --kiosk if you don't want it full screen at login
 ```
 
+Then any time you want the race screen:
+
+```bash
+runpi              # starts the service if needed and opens TrackFlow full screen
+runpi --windowed   # same, in a normal window
+runpi --stop       # close it and stop the service
+```
+
+Alt+F4 leaves the kiosk. `runpi` uses its own browser profile, so it opens full screen even if Chromium is already running. It works the same on a Linux laptop (Ubuntu, Pop!_OS and the like) using the laptop's Bluetooth.
+
 - Installs `bluez`, a Python venv (bleak + aiohttp) and a `trackflow-pi` systemd service that starts at boot and restarts itself if it stops.
 - With the Control Unit switched on and the AppConnect plugged in, the Pi finds the dongle and connects by itself, with no pairing dialog. If the link drops it reconnects. The Race tab shows **Connect Pi Bluetooth** and is already connected when you open it.
-- `--kiosk` opens Chromium full screen on the Pi's screen at login — a touchscreen makes a neat pit-wall timing board.
+- `--kiosk` runs `runpi` at login, so the Pi boots straight into a full-screen timing board — a touchscreen makes a neat pit wall.
 - Phones and laptops on the same network can open `http://<pi-address>:8093` to plan layouts or watch the timing board.
-- Logs: `journalctl -u trackflow-pi -f`. Update: `git pull && sudo systemctl restart trackflow-pi`. Remove: `./pi/install.sh --uninstall`.
+- Logs: `journalctl -u trackflow-pi -f`. Update: `git pull && sudo systemctl restart trackflow-pi`. Remove: `./pi/install.sh --uninstall` (service, kiosk launcher and `runpi`).
 - Close the Carrera app on your phone first — the dongle talks to one device at a time.
 
 ## Part data

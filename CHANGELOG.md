@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow semantic versioning (see `js/version.js`).
 
+## [1.3.1] - 2026-12-13
+
+### Added
+- `runpi`: one command on the Pi (or a Linux laptop) that starts the TrackFlow service if it isn't running and opens it full screen, in its own browser profile so it works even with Chromium already open. `--windowed` for a normal window, `--stop` to close it and stop the service. `pi/install.sh` puts it on your PATH, and `--kiosk` now runs it at login.
+
 ## [1.3.0] - 2026-12-13
 
 ### Added

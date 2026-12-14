@@ -37,7 +37,7 @@ store.project + store.lib (inventory)
 | `js/cu.js` | Control Unit protocol: command encoders, `parsePoll`, AppConnect `normalize`, BLE UUIDs. Pure; frames byte-checked against carreralib in `test/race.test.mjs`. |
 | `js/race.js` | Lap timing from timer events: `newRace`, `onEvent`, `standings`, `scaleMph`. Pure. |
 | `js/ble.js` | `AppConnectLink` (Web Bluetooth, one request in flight, poll loop), `PiLink` (same, relayed through the Pi service's WebSocket `/cu`), `piAvailable()`, and `SimLink` (fake CU speaking real frames). Browser only. |
-| `pi/` | Raspberry Pi race station: `trackflow_pi.py` (aiohttp serves the app + `/cu` WebSocket + `/pi/status`; bleak holds the AppConnect link and reconnects), `install.sh` (venv, systemd `trackflow-pi`, `--kiosk`, `--uninstall`), `requirements.txt`. Not deployed to Pages. |
+| `pi/` | Raspberry Pi race station: `trackflow_pi.py` (aiohttp serves the app + `/cu` WebSocket + `/pi/status`; bleak holds the AppConnect link and reconnects), `install.sh` (venv, systemd `trackflow-pi`, `runpi` on PATH, `--kiosk` autostart, `--uninstall`), `runpi.sh` (start service if needed, open kiosk/window in its own browser profile, `--stop`), `requirements.txt`. Not deployed to Pages. |
 | `js/state.js` | `newProject`, `defaultLib`, normalizers, undo/redo store. |
 | `js/storage.js` | localStorage: `tf.lib`, `tf.current`, `tf.index`, `tf.p.<id>`. Drops the background image if quota is hit. |
 | `js/view2d.js` | `drawPlan`, `planSVG`, `View2D` (pan, wheel, pinch, select, move, drag-reshape, trace). |
