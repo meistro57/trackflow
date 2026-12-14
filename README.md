@@ -40,6 +40,7 @@ No account. No backend. No build step. No runtime dependencies.
 
 | Capability | Benefit |
 | :--- | :--- |
+| **Two track systems** | Switch between Carrera DIGITAL / EVOLUTION (1:32) and GO!!! (1:43) in the top bar. Each keeps its own parts, shelf and layouts. |
 | **Inventory shelf** | Track your collection and identify shortages before building. |
 | **Geometry checks** | Check closure, overlaps, table boundaries, inventory shortages and missing Control Unit. |
 | **Circuit statistics** | See lap length per lane, footprint, table utilisation and parts used. A gauge in the top bar shows what share of your shelf the layout uses. |
@@ -51,7 +52,7 @@ No account. No backend. No build step. No runtime dependencies.
 ## Get on track
 
 1. [Launch TrackFlow in your browser.](https://meistro57.github.io/trackflow/)
-2. Enter your table dimensions and populate your inventory.
+2. Pick your track system (DIGITAL / EVOLUTION or GO!!!), enter your table dimensions and populate your inventory — GO!!! owners can load a boxed starter set.
 3. Build, trace or generate a circuit.
 4. Review the geometry checks and parts summary.
 5. Export your design or use the shopping list to plan your build.
