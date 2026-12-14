@@ -84,9 +84,20 @@ svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none;
 .codechip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid #3a4048; background: none; color: var(--chrome-ink); cursor: pointer; font: 600 13px var(--font-c); }
 .codechip .dot { width: 8px; height: 8px; border-radius: 50%; background: #5cc18a; }
 .codechip.warn .dot { background: #e0a64a; } .codechip.fail .dot { background: #f07070; }
-.pricechip { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; padding: 0 12px; border-left: 1px solid #343941; margin-left: 4px; }
-.pricechip b { font: 700 20px var(--font-c); font-variant-numeric: tabular-nums; }
+.pricechip { flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05; padding: 0 12px; border-left: 1px solid #343941; margin-left: 4px; }
+.pricechip b { font: 700 20px var(--font-c); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pricechip span { font: 500 12px var(--font-c); color: var(--chrome-ink-2); }
+.gaugechip { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 12px 0 8px; border: 0; border-left: 1px solid #343941; background: none; color: var(--chrome-ink); cursor: pointer; }
+.gaugechip svg { width: 32px; height: 32px; flex: none; }
+.gaugechip circle { fill: none; stroke-width: 4.5; }
+.gaugechip .g-bg { stroke: #343941; }
+.gaugechip .g-val { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .35s ease; }
+.gaugechip.full .g-val { stroke: #5cc18a; }
+.gaugechip.short .g-val { stroke: #f07070; }
+.gaugechip .g-txt { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.05; }
+.gaugechip b { font: 700 17px var(--font-c); font-variant-numeric: tabular-nums; }
+.gaugechip small { font: 500 11.5px var(--font-c); color: var(--chrome-ink-2); }
+.gaugechip[hidden] { display: none; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--sheet); color: var(--ink); cursor: pointer; font-weight: 600; white-space: nowrap; }
 .btn:hover { border-color: var(--ink-3); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -305,6 +316,8 @@ dialog.narrow { width: min(560px, calc(100vw - 32px)); }
   .topbar { gap: 2px; padding: 0 6px 0 10px; }
   .topbar .btn.primary { padding: 0 10px; } .topbar .btn.primary .lbl, .pricechip span, .brand small { display: none; }
   .pricechip { padding: 0 8px; }
+  .gaugechip { padding: 0 6px; gap: 4px; } .gaugechip small { display: none; } .gaugechip b { font-size: 14px; }
+  .gaugechip svg { width: 26px; height: 26px; }
   .menus .menu:not(.compact) { display: none; }
   .menus .menu.compact { display: block; }
   .codechip span { display: none; }
@@ -326,6 +339,8 @@ dialog.narrow { width: min(560px, calc(100vw - 32px)); }
 .plan-svg[data-mode=move] { cursor: move; }
 .plan-svg .pc { cursor: pointer; }
 .plan-svg[data-mode=move] .pc { cursor: move; }
+.plan-svg[data-mode=drag] .pc { cursor: grab; }
+.plan-svg[data-mode=drag]:active .pc { cursor: grabbing; }
 .plan-svg .pc:hover { filter: brightness(1.35); }
 .pl-dim { font: 600 12.5px var(--font-c); }
 .pl-sku { font: 600 10px var(--font-c); fill: #fff; opacity: .8; }

@@ -90,8 +90,12 @@ function nearest(T, x, y, lo, hi) {
 
 /**
  * Fit pieces to a trace.
- * opts: { skus, closed, unlimited, perBin, maxDev, time }
- * Returns { pieces, start, rms, maxDev, closure, ok, msg }
+ * opts: { skus, closed, unlimited, perBin, maxDev, closeBudget, start, end, piecePenalty }
+ *   start: pin the first piece's entry pose (default: trace start + its tangent)
+ *   end:   for an open trace, a pose the chain must finish on (drag-reshape uses
+ *          this to land exactly on the next untouched piece)
+ * Returns { pieces, start, rms, maxDev, closure, ok, msg }. closure is measured
+ * against `end` when given, else against `start`.
  */
 export function fitTrace(raw, parts, inventory, opts = {}) {
   const T = prepareTrace(raw, opts.closed);
@@ -108,11 +112,13 @@ export function fitTrace(raw, parts, inventory, opts = {}) {
   const BIN = 2; // trace samples per bin
   const nb = Math.ceil(T.n / BIN) + 2;
   const bins = Array.from({ length: nb }, () => []);
-  const start = { x: T.pts[0][0], y: T.pts[0][1], h: avgTan(T, 0, 6) };
+  const start = opts.start ? { x: opts.start.x, y: opts.start.y, h: opts.start.h } : { x: T.pts[0][0], y: T.pts[0][1], h: avgTan(T, 0, 6) };
+  const target = !T.closed && opts.end ? opts.end : null;
   bins[0].push({ pose: start, si: 0, cost: 0, used: new Int16Array(skus.length), parent: null, move: null });
   const finals = [];
   const tailIdx = T.n - 1 - Math.ceil(120 / STEP);
   const wH = 900; // heading penalty weight (mm² per rad²)
+  const perPiece = opts.piecePenalty || 0; // > 0 favours fewer, longer pieces
 
   for (let b = 0; b < nb; b++) {
     let states = bins[b];
@@ -143,7 +149,7 @@ export function fitTrace(raw, parts, inventory, opts = {}) {
         if (endI < st.si + minAdv) continue;
         const end = applyPiece(st.pose, mv.part, mv.dir);
         const dh = wrap(end.h - T.tan[endI]);
-        cost += wH * dh * dh * mv.len;
+        cost += wH * dh * dh * mv.len + perPiece;
         const used = st.used.slice(); used[si]++;
         const ns = { pose: end, si: endI, cost, used, parent: st, move: mv, endD2 };
         if (endI >= tailIdx) finals.push(ns);
@@ -154,7 +160,7 @@ export function fitTrace(raw, parts, inventory, opts = {}) {
   if (!finals.length) return { ok: false, msg: 'Could not follow the trace with the parts available. Try loosening tight bends (R1 is the tightest Carrera radius — about 23 5/8" across) or add curve stock.' };
 
   const fin = (s) => {
-    if (T.closed) { const c = closureOf(start, s.pose); return s.cost + 4e5 * (c.gap * c.gap + Math.pow(c.ang * 9, 2)); }
+    if (T.closed || target) { const c = closureOf(target || start, s.pose); return s.cost + 4e5 * (c.gap * c.gap + Math.pow(c.ang * 9, 2)); }
     const dx = s.pose.x - T.pts[T.n - 1][0], dy = s.pose.y - T.pts[T.n - 1][1];
     return s.cost + 2e3 * (dx * dx + dy * dy);
   };
@@ -162,9 +168,9 @@ export function fitTrace(raw, parts, inventory, opts = {}) {
   const seqOf = (s) => { const out = []; while (s && s.move) { out.push({ sku: s.move.sku, dir: s.move.dir }); s = s.parent; } return out.reverse(); };
   let best = seqOf(finals[0]);
 
-  if (T.closed) {
+  if (T.closed || target) {
     const tries = finals.slice(0, 8).map(seqOf);
-    const closed = closeLoop(tries, start, parts, moves, avail, opts.closeBudget || 400000);
+    const closed = closeLoop(tries, start, parts, moves, avail, opts.closeBudget || 400000, target || start);
     if (closed) best = closed;
   }
 
@@ -180,7 +186,7 @@ export function fitTrace(raw, parts, inventory, opts = {}) {
     }
     pose = applyPiece(pose, part, pc.dir);
   }
-  const closure = closureOf(start, pose);
+  const closure = closureOf(target || start, pose);
   return { ok: true, pieces: best, start, rms: Math.sqrt(sum / Math.max(1, cnt)), maxDev: mx, closure, closed: T.closed, traceLen: T.total };
 }
 
@@ -191,14 +197,15 @@ function avgTan(T, i, k) {
 
 /**
  * Try to shut a nearly-closed loop: drop the last 0..6 pieces of each candidate
- * and depth-first search up to 5 replacement pieces whose end lands on the start
- * pose. Returns the best piece list found (smallest gap with heading matched), or
- * null if nothing beats the untouched candidates.
+ * and depth-first search up to 5 replacement pieces whose end lands on the
+ * target pose (the start pose by default). Returns the best piece list found
+ * (smallest gap with heading matched), or null if nothing beats the untouched
+ * candidates.
  */
-export function closeLoop(candidates, start, parts, moves, avail, budget = 400000) {
+export function closeLoop(candidates, start, parts, moves, avail, budget = 400000, target = start) {
   let bestSeq = null, bestGap = Infinity;
   const consider = (seq, end) => {
-    const c = closureOf(start, end);
+    const c = closureOf(target, end);
     if (c.ang > 1.5) return;
     if (c.gap < bestGap) { bestGap = c.gap; bestSeq = seq.slice(); }
   };
@@ -215,8 +222,8 @@ export function closeLoop(candidates, start, parts, moves, avail, budget = 40000
       const seq = base.slice();
       const dfs = (p, depth) => {
         if (nodes++ > budget || bestGap < 2) return;
-        const gap = Math.hypot(p.x - start.x, p.y - start.y);
-        const dh = Math.abs(wrap(start.h - p.h));
+        const gap = Math.hypot(p.x - target.x, p.y - target.y);
+        const dh = Math.abs(wrap(target.h - p.h));
         if (depth === 0) return;
         if (gap > depth * maxLen + 20 || dh > depth * maxTurn + 0.02) return;
         for (const mv of moves) {

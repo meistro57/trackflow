@@ -77,6 +77,61 @@ export class AppConnectLink extends Link {
 }
 
 /**
+ * Link through a Raspberry Pi running pi/trackflow_pi.py: the Pi holds the
+ * Bluetooth connection to the AppConnect (BlueZ, no browser flag) and relays
+ * raw command bytes over a WebSocket at /cu, one request at a time. The Pi
+ * reconnects to the dongle on its own, so this link just follows its state.
+ */
+export class PiLink extends Link {
+  constructor(url) {
+    super();
+    this.url = url || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/cu`;
+    this.queue = Promise.resolve(); this.waiters = new Map(); this.nextId = 1; this.piState = 'searching';
+  }
+  connect() {
+    this.setState('connecting', 'Pi Bluetooth');
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(this.url);
+      this.ws = ws;
+      let opened = false;
+      ws.onopen = () => { opened = true; resolve(); };
+      ws.onerror = () => { if (!opened) reject(new Error('Could not reach the TrackFlow service on the Pi.')); };
+      ws.onclose = () => { this.polling = false; for (const w of this.waiters.values()) w(null); this.waiters.clear(); if (opened) this.setState('disconnected', 'Lost the link to the Pi service.'); };
+      ws.onmessage = (e) => {
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (m.state) {
+          this.piState = m.state;
+          if (m.state === 'connected') { this.version = (m.detail.match(/CU (\S+)/) || [])[1] || this.version; this.setState('connected', m.detail); }
+          else this.setState('connecting', m.detail); // the Pi keeps retrying the dongle on its own
+          return;
+        }
+        const w = this.waiters.get(m.id); if (!w) return;
+        this.waiters.delete(m.id);
+        w(m.rx ? Uint8Array.from(m.rx.match(/../g).map((h) => parseInt(h, 16))) : null);
+      };
+    });
+  }
+  request(bytes, timeout = 700) {
+    const job = this.queue.then(() => new Promise((resolve) => {
+      if (!this.ws || this.ws.readyState !== 1 || this.piState !== 'connected') return resolve(null);
+      const id = this.nextId++;
+      const t = setTimeout(() => { if (this.waiters.delete(id)) resolve(null); }, timeout + 1500);
+      this.waiters.set(id, (v) => { clearTimeout(t); resolve(v); });
+      this.ws.send(JSON.stringify({ id, timeout, tx: [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('') }));
+    }));
+    this.queue = job.catch(() => null);
+    return job;
+  }
+  async disconnect() { this.polling = false; try { this.ws?.close(); } catch { /* ignore */ } this.setState('idle'); }
+}
+
+/** Is this page served by the Pi service (pi/trackflow_pi.py)? */
+export async function piAvailable() {
+  if (typeof location === 'undefined' || /github\.io$/.test(location.hostname)) return false;
+  try { const r = await fetch('/pi/status', { cache: 'no-store' }); return r.ok && (await r.json()).pi === true; } catch { return false; }
+}
+
+/**
  * Pretend Control Unit: N cars lapping a track of `lapMm` at `pace` (m/s on the
  * table) with some scatter, answering polls with real protocol bytes.
  */

@@ -1,20 +1,21 @@
 // filename: js/view2d.js
 // SVG plan view: table, grid, background image, track pieces, trace, cursor.
 // drawPlan() is a pure string renderer reused for the live view, SVG export and
-// generator thumbnails. View2D wraps it with pan / zoom / pinch / trace / move.
+// generator thumbnails. View2D wraps it with pan / zoom / pinch / trace / move /
+// drag-to-reshape (grab the track, pull, and a dashed preview follows the cursor).
 //
 // The plan keeps a fixed "layout board" palette (pale board, asphalt track) so it
 // reads the same in light and dark themes and in exports.
 
-import { piecePolygon, offsetPt } from './geometry.js';
-import { TRACK_W, LANE_OFF, BORDER_W } from './parts.js';
+import { piecePolygon, offsetPt, shoulderRuns } from './geometry.js';
+import { TRACK_W, LANE_OFF, BORDER_W, KERB_W, KERB_STEP, BORDER_END } from './parts.js';
 import { len, getUnits, esc } from './util.js';
 
 export const PAL = {
   board: '#e3e8df', boardEdge: '#7f8b7b', grid: '#cfd6ca', gridMajor: '#b5c0b0', label: '#4f5761',
   track: '#2d3137', banked: '#3d3646', edge: '#f2f3f4', slot: '#8f99a4', joint: '#5a616a',
-  cu: '#e0592a', lc: '#4a8fd6', pit: '#6f7a83', pitFill: '#454b52', overlap: '#d83a3a', off: '#e0a64a',
-  sel: '#2b9bf0', deck: '#4a5059', curb: '#d6342c', trace: '#e0592a', arrow: 'rgba(255,255,255,.5)', outside: '#eef0f2',
+  cu: '#e0592a', lc: '#4a8fd6', uphill: '#3fbf6f', downhill: '#f08a24', pit: '#6f7a83', pitFill: '#454b52', overlap: '#d83a3a', off: '#e0a64a',
+  sel: '#2b9bf0', deck: '#4a5059', curb: '#d6342c', kerbWhite: '#f4f4f4', shoulder: '#8a9098', shoulderEdge: '#5f666e', trace: '#e0592a', arrow: 'rgba(255,255,255,.5)', outside: '#eef0f2',
 };
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -73,13 +74,26 @@ export function drawPlan(ctx) {
     out.push(`<path d="${pathOf(slot, X, Y, false)}" fill="none" stroke="${PAL.slot}" stroke-width="${Math.max(1, 5 * s)}" pointer-events="none"/>`);
   }
 
-  // shoulders (red/white curbs) under everything
-  if (!opts.thumb) for (const pl of placed) {
-    for (const [on, sg] of [[pl.bL, 1], [pl.bR, -1]]) {
-      if (!on) continue;
-      const d = pathOf(pl.pts.map((q) => offsetPt(q, sg * (half + BORDER_W / 2))), X, Y, false);
-      out.push(`<path d="${d}" fill="none" stroke="#f4f4f4" stroke-width="${r1(Math.max(2, BORDER_W * s))}" pointer-events="none"/>`);
-      out.push(`<path d="${d}" fill="none" stroke="${PAL.curb}" stroke-width="${r1(Math.max(2, BORDER_W * s))}" stroke-dasharray="${r1(Math.max(2, 40 * s))}" pointer-events="none"/>`);
+  // shoulders under everything: grey run-off, red/white kerb on the track edge,
+  // tapered to nothing over an end piece at each end of a run
+  if (!opts.thumb) {
+    const closed = !!(model?.closure?.near) && placed.length > 1;
+    for (const run of shoulderRuns(placed, closed)) {
+      const sg = run.side, L = run.len;
+      // full width over the bordered pieces, ramping to nothing across each end piece
+      const wOf = (t) => (t < 0 ? BORDER_W * (1 + t / BORDER_END) : t > L ? BORDER_W * (1 - (t - L) / BORDER_END) : BORDER_W);
+      const all = run.head.concat(run.pts, run.tail);
+      const inner = all.map((q) => offsetPt(q, sg * (half - 1)));
+      const outer = all.map((q) => offsetPt(q, sg * (half + Math.max(0, wOf(q.t))))).reverse();
+      out.push(`<path d="${pathOf(inner.concat(outer), X, Y)}" fill="${PAL.shoulder}" stroke="${PAL.shoulderEdge}" stroke-width="1" stroke-linejoin="round" pointer-events="none"/>`);
+      // kerb runs the length of the bordered pieces
+      const kp = run.pts.map((q) => offsetPt(q, sg * (half + KERB_W / 2)));
+      if (kp.length > 1) {
+        const d = pathOf(kp, X, Y, run.loop);
+        const kw = r1(Math.max(1.5, KERB_W * s)), blk = r1(Math.max(1.5, KERB_STEP * s));
+        out.push(`<path d="${d}" fill="none" stroke="${PAL.kerbWhite}" stroke-width="${kw}" pointer-events="none"/>`);
+        out.push(`<path d="${d}" fill="none" stroke="${PAL.curb}" stroke-width="${kw}" stroke-dasharray="${blk} ${blk}" pointer-events="none"/>`);
+      }
     }
   }
 
@@ -120,12 +134,12 @@ export function drawPlan(ctx) {
       }
     }
     if (pl.part.ramp && !opts.thumb) {
-      // chevrons point uphill
-      const upDir = pl.dir !== 'D';
+      // chevrons point the way the cars drive: green climbing, orange descending
+      const col = pl.dir === 'D' ? PAL.downhill : PAL.uphill;
       for (const f of [0.3, 0.7]) {
-        const m = pl.pts[Math.round(n * f)], h = upDir ? m.h : m.h + Math.PI, k = Math.max(5, 70 * s);
+        const m = pl.pts[Math.round(n * f)], h = m.h, k = Math.max(5, 70 * s);
         const P = (ang, r) => `${r1(X(m.x) + Math.cos(-(h + ang)) * r)} ${r1(Y(m.y) + Math.sin(-(h + ang)) * r)}`;
-        out.push(`<path d="M${P(2.4, k)}L${P(0, k * .7)}L${P(-2.4, k)}" fill="none" stroke="${PAL.off}" stroke-width="${Math.max(1.5, 10 * s)}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`);
+        out.push(`<path d="M${P(2.4, k)}L${P(0, k * .7)}L${P(-2.4, k)}" fill="none" stroke="${col}" stroke-width="${Math.max(1.5, 10 * s)}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`);
       }
     }
     if (!opts.thumb) {
@@ -233,8 +247,11 @@ export class View2D {
       if (!this.data) return;
       const { W, H } = this.size();
       this.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-      this.svg.innerHTML = drawPlan({ W, H, view: this.view, ...this.data, opts: { ...this.data.opts, cursor: true } }) + (this.live ? `<path id="liveTrace" fill="none" stroke="${PAL.trace}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d=""/>` : '');
+      this.svg.innerHTML = drawPlan({ W, H, view: this.view, ...this.data, opts: { ...this.data.opts, cursor: true } })
+        + (this.live ? `<path id="liveTrace" fill="none" stroke="${PAL.trace}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d=""/>` : '')
+        + (this.bend ? `<g id="bendGhost" pointer-events="none"><path fill="none" stroke="${PAL.sel}" stroke-width="4" stroke-dasharray="10 6" stroke-linecap="round" stroke-linejoin="round" opacity=".9" d=""/><line stroke="${PAL.sel}" stroke-width="1.5" stroke-dasharray="3 4"/><circle r="5" fill="#fff" stroke="${PAL.sel}" stroke-width="2"/><circle r="7" fill="${PAL.sel}" stroke="#fff" stroke-width="2"/></g>` : '');
       if (this.live) this.drawLive();
+      if (this.bend) this.drawBend();
     });
   }
   drawLive() {
@@ -242,12 +259,24 @@ export class View2D {
     const { W, H } = this.size(); const { cx, cy, s } = this.view;
     el.setAttribute('d', 'M' + this.live.map(([x, y]) => `${r1((x - cx) * s + W / 2)} ${r1(H / 2 - (y - cy) * s)}`).join('L'));
   }
+  drawBend() {
+    const g = this.svg.querySelector('#bendGhost'); if (!g || !this.bend) return;
+    const { W, H } = this.size(); const { cx, cy, s } = this.view;
+    const X = (x) => r1((x - cx) * s + W / 2), Y = (y) => r1(H / 2 - (y - cy) * s);
+    const [path, line, c0, c1] = g.children;
+    const pts = this.bend.moved ? this.h.bendPreview?.(this.bend.grab, this.bend.to) : null;
+    path.setAttribute('d', pts?.length ? 'M' + pts.map(([x, y]) => `${X(x)} ${Y(y)}`).join('L') : '');
+    const [ax, ay] = this.bend.grab, [bx, by] = this.bend.to;
+    line.setAttribute('x1', X(ax)); line.setAttribute('y1', Y(ay)); line.setAttribute('x2', X(bx)); line.setAttribute('y2', Y(by));
+    c0.setAttribute('cx', X(ax)); c0.setAttribute('cy', Y(ay));
+    c1.setAttribute('cx', X(bx)); c1.setAttribute('cy', Y(by));
+  }
   down(e) {
     this.svg.setPointerCapture(e.pointerId);
     const [px, py] = this.local(e);
     this.ptrs.set(e.pointerId, { x: px, y: py });
     if (this.ptrs.size === 2) {
-      this.live = null; this.drag = null;
+      this.live = null; this.drag = null; if (this.bend) { this.bend = null; this.render(); }
       const [a, b] = [...this.ptrs.values()];
       this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y), s0: this.view.s, w: this.toWorld((a.x + b.x) / 2, (a.y + b.y) / 2) };
       return;
@@ -259,6 +288,12 @@ export class View2D {
       return;
     }
     const t = e.target.closest?.('[data-i]');
+    if (this.mode === 'drag' && !panBtn && t) {
+      const w = this.toWorld(px, py);
+      this.bend = { grab: w, to: w, x: px, y: py, moved: false };
+      this.render();
+      return;
+    }
     this.drag = { x: px, y: py, cx: this.view.cx, cy: this.view.cy, i: t ? +t.dataset.i : null, moved: false, pan: panBtn || this.mode !== 'move', last: [px, py] };
   }
   move(e) {
@@ -273,6 +308,13 @@ export class View2D {
       const { W, H } = this.size();
       this.view = { s, cx: this.pinch.w[0] - (mx - W / 2) / s, cy: this.pinch.w[1] - (H / 2 - my) / s };
       this.render(); return;
+    }
+    if (this.bend) {
+      if (Math.hypot(px - this.bend.x, py - this.bend.y) > 4) this.bend.moved = true;
+      this.bend.to = this.toWorld(px, py);
+      cancelAnimationFrame(this.braf);
+      this.braf = requestAnimationFrame(() => this.drawBend());
+      return;
     }
     if (this.live) {
       const w = this.toWorld(px, py), l = this.live[this.live.length - 1];
@@ -291,6 +333,11 @@ export class View2D {
     if (this.live) {
       const pts = this.live; this.live = null;
       if (!cancel && pts.length > 3) this.h.trace(pts); else this.render();
+      return;
+    }
+    if (this.bend) {
+      const b = this.bend; this.bend = null;
+      if (!cancel && b.moved) this.h.reshape(b.grab, b.to); else this.render();
       return;
     }
     const d = this.drag; this.drag = null;

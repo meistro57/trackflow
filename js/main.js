@@ -3,10 +3,11 @@
 // Exposes the live app as window.trackflow for console poking.
 
 import { partIndex, BASIC_SKUS, UNLIMITED, dirMode } from './parts.js';
-import { resolveLayout, transformPose, centerStart, rad } from './geometry.js';
+import { resolveLayout, transformPose, centerStart, rad, shelfUse } from './geometry.js';
 import { fitTrace } from './fit.js';
 import { generateLayout } from './generate.js';
 import { applySpecials, rotateChainTo, reverseChain, mirrorChain, cuIndex } from './ops.js';
+import { reshapeLayout, bendPreview } from './reshape.js';
 import { createStore, newProject, defaultLib, normalizeProject, normalizeLib } from './state.js';
 import { storage } from './storage.js';
 import { View2D, planSVG } from './view2d.js';
@@ -38,6 +39,8 @@ const view = new View2D(document.getElementById('view2d'), {
   moveBy: (dx, dy) => store.set((p) => { p.start = { ...p.start, x: p.start.x + dx, y: p.start.y + dy }; }, { coalesce: true }),
   moveEnd: () => {},
   trace: (pts) => app.setTrace(pts),
+  bendPreview: (grab, to) => (app.model ? bendPreview(app.model.placed, grab, to, app.model.closure.near) : null),
+  reshape: (grab, to) => app.reshape(grab, to),
 });
 const panels = createPanels(app);
 const summary = createSummary(app);
@@ -73,7 +76,8 @@ app.setMode = (m) => {
   app.mode = m; view.setMode(m);
   document.querySelectorAll('#modePill [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
   document.getElementById('viewHint').textContent = m === 'trace' ? 'Drag to draw the track centerline · end near the start for a loop · right-drag or two fingers to pan'
-    : m === 'move' ? 'Drag anywhere to slide the whole layout · ⟲ ⟳ rotate it' : 'Drag to pan · scroll or pinch to zoom · double-click a curve to flip it';
+    : m === 'move' ? 'Drag anywhere to slide the whole layout · ⟲ ⟳ rotate it'
+    : m === 'drag' ? 'Grab the track and pull it into a new shape · only parts on your shelf are used · drag off the track to pan' : 'Drag to pan · scroll or pinch to zoom · double-click a curve to flip it';
   if (m === 'trace' && panels.tab !== 'trace') panels.setTab('trace'); else panels.update();
 };
 app.insert = (sku, dir) => {
@@ -100,6 +104,15 @@ app.flip = (i = app.sel) => {
     else if (mode === 'ramp') x.dir = x.dir === 'D' ? 'U' : 'D';
     else if (x.flip) delete x.flip; else x.flip = true;
   });
+};
+app.reshape = (grab, to) => {
+  const t0 = performance.now();
+  const r = reshapeLayout(store.project, app.parts, store.lib.inventory, { grab, to, unlimited: store.lib.unlimited, skus: store.project.fit.skus });
+  if (!r.ok) { view.render(); if (!r.tiny) toast(r.msg, 4500); return; }
+  store.set((p) => { p.start = r.start; p.pieces = r.pieces; });
+  app.sel = null;
+  const ms = Math.round(performance.now() - t0);
+  toast(`Reshaped: ${r.replaced.from} pieces → ${r.replaced.to} (${ms} ms)${r.notes.length ? ' · ' + r.notes.join(' ') : ''}`, r.notes.length ? 6000 : 2500);
 };
 app.makeStart = (i = app.sel) => {
   if (i == null || i === 0) return;
@@ -210,6 +223,7 @@ $name.oninput = () => store.set((p) => { p.name = $name.value; }, { coalesce: tr
 document.getElementById('btnUndo').onclick = () => store.undo();
 document.getElementById('btnRedo').onclick = () => store.redo();
 document.getElementById('btnExport').onclick = () => openExport();
+document.getElementById('useChip').onclick = () => app.openInventory();
 document.getElementById('lenChip').onclick = () => document.getElementById('app').classList.toggle('show-summary');
 document.getElementById('loopChip').onclick = () => document.getElementById('app').classList.toggle('show-summary');
 const $ver = document.getElementById('appVersion'); $ver.textContent = `v${VERSION}`; $ver.onclick = () => openChangelog();
@@ -225,6 +239,17 @@ function topbar() {
   document.getElementById('loopChipTxt').textContent = !m.placed.length ? 'Empty' : c.closed ? (fails ? 'Check' : 'Closed') : c.near ? 'Near' : 'Open';
   document.getElementById('tbLen').textContent = m.placed.length ? len(m.lanes.avg) : '—';
   document.getElementById('tbPcs').textContent = `${m.placed.length} pieces`;
+  // shelf gauge: hidden in unlimited planning mode (there is no shelf to measure)
+  const g = document.getElementById('useChip');
+  g.hidden = !!store.lib.unlimited;
+  if (!g.hidden) {
+    const u = shelfUse(m.counts, store.lib.inventory, app.parts);
+    const pct = Math.round(u.pct);
+    document.getElementById('usePct').textContent = `${pct}%`;
+    document.getElementById('useArc').setAttribute('stroke-dasharray', `${Math.min(100, u.pct).toFixed(1)} 100`);
+    g.className = 'gaugechip tbtn' + (u.short ? ' short' : u.owned && u.used === u.owned ? ' full' : '');
+    g.title = `${u.used} of the ${u.owned} track parts on your shelf are in this layout` + (u.short ? ` · ${u.short} more needed than you own` : '');
+  }
 }
 
 function selInfo() {
@@ -438,6 +463,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'escape') { app.select(null); if (app.mode !== 'select') app.setMode('select'); }
   else if (k === 'v') app.setMode('select');
   else if (k === 'm') app.setMode('move');
+  else if (k === 'd') app.setMode('drag');
   else if (k === 't') app.setMode('trace');
   else if (k === '+' || k === '=') view.zoom(1.25);
   else if (k === '-') view.zoom(0.8);

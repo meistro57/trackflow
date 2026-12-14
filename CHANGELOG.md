@@ -2,6 +2,18 @@
 
 All notable changes. Versions follow semantic versioning (see `js/version.js`).
 
+## [1.3.0] - 2026-12-13
+
+### Added
+- Drag tool (D): grab any point on the track and pull it. A dashed preview follows the cursor; on release the stretch around the grab point is refit from parts still on your shelf, landing exactly on the next untouched piece so the rest of the loop and the start/finish line stay put. Control Unit, lane changes and pit lane in that stretch are put back on straight runs. (#1)
+- Shelf gauge in the top bar beside the lap length: the share of your owned track parts this layout uses. It turns red when the layout needs more than you own, and green when every part is used. Click it to open Inventory. Hidden in unlimited mode.
+- Raspberry Pi race station (`pi/`): a service that serves TrackFlow and talks to the AppConnect over the Pi's own Bluetooth (BlueZ — no browser flag), reconnecting by itself. `pi/install.sh` sets up the venv and a `trackflow-pi` boot service, and with `--kiosk` opens it full screen at login. The Race tab finds the Pi and connects on its own; phones on the network can watch.
+- The fitter can pin the start pose and a target end pose, and can be told to prefer fewer, longer pieces.
+
+### Changed
+- Shoulders are drawn the real shape: 99 mm of grey run-off with a red/white kerb on the track edge, full width over each bordered piece, and an end piece tapering it off beside the next track. Table fit and footprint use the real width. The parts list splits end pieces into left and right (one of each per run).
+- Bridges: crossing ramps and track riding a deck between them can now pass over track below anywhere except the foot of a ramp, so long bridges with straights or curves on top check out clean. Ramp chevrons point the way the cars drive — green uphill, orange downhill.
+
 ## [1.2.0] - 2026-12-10
 
 ### Added

@@ -6,7 +6,7 @@
 // A layout is a chain of pieces { sku, dir: 'L'|'R', flip } laid end-to-end from
 // project.start. Curves turn left (CCW) for dir 'L' and right for dir 'R'.
 
-import { TRACK_W, LANE_OFF, BORDER_W, BORDER_MAP, partLen, segLen, dirMode } from './parts.js';
+import { TRACK_W, LANE_OFF, BORDER_W, BORDER_END, BORDER_MAP, partLen, segLen, dirMode } from './parts.js';
 
 export const TAU = Math.PI * 2;
 export const rad = (d) => d * Math.PI / 180;
@@ -194,7 +194,68 @@ export function borderPlan(placed, mode, closed) {
     }
   }
   add('20598', ends);
-  return { mode, counts, ends };
+  // end pieces are handed: every run takes one of each, so they split evenly
+  return { mode, counts, ends, endHands: { left: ends / 2, right: ends / 2 } };
+}
+
+/**
+ * Continuous shoulder runs for drawing: one entry per run of bordered pieces on
+ * one side. side 1 = left of travel, -1 = right. pts carry t (mm from the run
+ * start). loop: the run goes all the way round a closed layout (no end pieces).
+ * Each open run end gets an end piece that clips on beside the neighbouring
+ * track: `head` / `tail` are its centerline samples, with t running from
+ * -BORDER_END up to 0 before the run and from len to len + BORDER_END after it.
+ * Call after borderPlan() has set bL / bR and the pieces have pts.
+ */
+export function shoulderRuns(placed, closed) {
+  const runs = [];
+  for (const [key, side] of [['bL', 1], ['bR', -1]]) {
+    const on = placed.map((p) => !!p[key]);
+    if (!on.some(Boolean)) continue;
+    const n = on.length;
+    const loop = closed && on.every(Boolean);
+    let groups = [];
+    for (let k = 0; k < n; k++) {
+      if (!on[k]) continue;
+      if (k > 0 && on[k - 1]) groups[groups.length - 1].push(k); else groups.push([k]);
+    }
+    // a run that crosses the start/finish joint of a closed loop is one run
+    if (closed && !loop && groups.length > 1 && on[0] && on[n - 1]) groups = [groups.pop().concat(groups.shift()), ...groups];
+    for (const g of groups) {
+      const pts = [];
+      let t = 0;
+      for (const k of g) {
+        const pl = placed[k];
+        pl.pts.forEach((q, j) => {
+          if (j === 0 && pts.length) return;
+          pts.push({ x: q.x, y: q.y, h: q.h, t: t + (pl.len * j) / (pl.pts.length - 1) });
+        });
+        t += pl.len;
+      }
+      // end pieces ride alongside the neighbouring pieces
+      const along = (from, dirn) => {
+        const out = [];
+        let k = from, got = 0;
+        while (got < BORDER_END - 0.5) {
+          if (k < 0 || k >= n) { if (!closed) break; k = (k + n) % n; }
+          if (g.includes(k)) break;
+          const pl = placed[k], L = pl.len, take = Math.min(L, BORDER_END - got);
+          const steps = Math.max(2, Math.ceil(take / 15));
+          for (let j = 1; j <= steps; j++) {
+            const d = (take * j) / steps;
+            const q = poseAlong(pl.a, pl.part, pl.dir, dirn > 0 ? d : L - d, pl.flip);
+            out.push({ x: q.x, y: q.y, h: q.h, t: dirn > 0 ? t + got + d : -(got + d) });
+          }
+          got += take; k += dirn;
+        }
+        return out;
+      };
+      const head = loop ? [] : along(g[0] - 1, -1).reverse();
+      const tail = loop ? [] : along(g[g.length - 1] + 1, 1);
+      runs.push({ side, pts, len: t, loop, pieces: g, head, tail });
+    }
+  }
+  return runs;
 }
 
 /** Pieces whose track bands collide with a non-neighbouring part of the layout. A bridge clears when decks differ enough. */
@@ -232,12 +293,12 @@ export function findOverlaps(placed, closed, total) {
 }
 
 /**
- * Deck difference (in decks) at which one track passes over another. A crossing
- * hump is two ramps up and two down; the track underneath meets it near the
- * apex, where the upper deck is still at least ~0.7 of full height across the
- * lower track's width.
+ * Deck difference (in decks) at which one track passes over another. Bridge
+ * parts (crossing ramps and any track riding a deck between them) may run over
+ * track below anywhere except the foot of a ramp, where it still sits on the
+ * table: the first half of a ramp's length (a quarter deck) collides.
  */
-export const CLEARANCE = 0.65;
+export const CLEARANCE = 0.25;
 
 /** Pieces whose band (and shoulders) leave the table rectangle [0,w]x[0,h]. */
 export function offTableSet(placed, table) {
@@ -282,6 +343,26 @@ export function layoutIssues(m, project, parts) {
   const pit = skus.filter((p) => p.special === 'pit').length;
   if (pit > 2) L.push({ level: 'warn', title: `${pit} pit lanes`, detail: 'The Control Unit supports at most two pit lanes.' });
   return L;
+}
+
+/**
+ * How much of the shelf a layout uses: track pieces placed (capped at what is
+ * owned, so shortages don't push it past 100%) over track pieces owned.
+ * Shoulders are left out — they are counted, not laid. Returns { used, owned, pct, short }.
+ */
+export function shelfUse(counts, inventory, parts) {
+  let used = 0, owned = 0, short = 0;
+  for (const [sku, have] of Object.entries(inventory || {})) {
+    const p = parts.get(sku);
+    if (!p || p.kind === 'border' || !(have > 0)) continue;
+    owned += have;
+    used += Math.min(have, counts[sku] || 0);
+  }
+  for (const [sku, n] of Object.entries(counts || {})) {
+    const p = parts.get(sku);
+    if (p && p.kind !== 'border') short += Math.max(0, n - (inventory?.[sku] ?? 0));
+  }
+  return { used, owned, short, pct: owned ? (100 * used) / owned : 0 };
 }
 
 /** Rotate + translate a pose about a pivot. */

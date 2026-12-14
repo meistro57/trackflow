@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { partIndex, starterInventory, TRACK_W } from '../js/parts.js';
-import { applyPiece, resolveLayout, chain, closureOf } from '../js/geometry.js';
+import { applyPiece, resolveLayout, chain, closureOf, shelfUse } from '../js/geometry.js';
 import { reverseChain, mirrorChain, rotateChainTo, applySpecials } from '../js/ops.js';
 
 const parts = partIndex();
@@ -87,4 +87,14 @@ test('digital specials swap into straight runs without moving the track', () => 
   const b = resolveLayout({ start: { x: 0, y: 0, h: 0 }, pieces: r.pieces }, parts, {}, { unlimited: true });
   near(a.length, b.length, 1e-9); assert.ok(b.closure.closed);
   assert.ok(r.pieces.length < pieces.length);
+});
+
+test('shelfUse: share of owned track parts placed, capped, shoulders ignored', () => {
+  const inv = { '20509': 10, '20571': 10, '20560': 12, '30352': 0 };
+  const u = shelfUse({ '20509': 4, '20571': 12, '20560': 8, '30352': 1 }, inv, parts);
+  assert.equal(u.owned, 20);
+  assert.equal(u.used, 14);
+  assert.equal(u.short, 3);
+  assert.equal(Math.round(u.pct), 70);
+  assert.equal(shelfUse({}, {}, parts).pct, 0);
 });

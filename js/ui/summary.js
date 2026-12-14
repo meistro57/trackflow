@@ -61,7 +61,8 @@ export function createSummary(app) {
     if (!rows.length) return '<div class="empty">No pieces yet.</div>';
     return `<table><thead><tr><th>Part</th><th class="n">Used</th><th class="n">${lib.unlimited ? '' : 'Owned'}</th></tr></thead><tbody>${rows.map(([sku, n]) => {
       const p = parts.get(sku); const have = lib.inventory[sku] ?? 0;
-      return `<tr><td><b>${esc(p?.name || sku)}</b><br><span class="tag">${esc(sku)}</span></td><td class="n">${n}</td><td class="n" style="${!lib.unlimited && n > have ? 'color:var(--fail);font-weight:700' : ''}">${lib.unlimited ? '' : have}</td></tr>`;
+      const hands = sku === '20598' && model.borders?.endHands ? ` <span class="tag">${model.borders.endHands.left} left · ${model.borders.endHands.right} right</span>` : '';
+      return `<tr><td><b>${esc(p?.name || sku)}</b><br><span class="tag">${esc(sku)}</span>${hands}</td><td class="n">${n}</td><td class="n" style="${!lib.unlimited && n > have ? 'color:var(--fail);font-weight:700' : ''}">${lib.unlimited ? '' : have}</td></tr>`;
     }).join('')}</tbody></table>
     <div class="rowbtns"><button class="btn small" data-inv>${icon('table')}Edit inventory</button></div>`;
   }

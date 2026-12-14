@@ -3,7 +3,7 @@
 // drive the CU buttons, and show a live timing board. Speeds use the current
 // layout's lap length, so a planned layout doubles as the timing reference.
 
-import { bleSupported, AppConnectLink, SimLink } from '../ble.js';
+import { bleSupported, AppConnectLink, SimLink, PiLink, piAvailable } from '../ble.js';
 import { BUTTON, MODE } from '../cu.js';
 import { newRace, onEvent, standings, fmtSec, scaleMph, ftPerSec } from '../race.js';
 import { esc, len } from '../util.js';
@@ -20,11 +20,15 @@ export function createRacePanel(app) {
   app.raceConn = { s: 'idle', d: '' };
 
   const cfg = () => (app.store.lib.race ||= { target: 10, scale: 32 });
+  // served by the Raspberry Pi service? Then its own Bluetooth is the link, and
+  // it connects straight away (no browser pairing dialog, no user gesture).
+  let onPi = false;
+  piAvailable().then((yes) => { onPi = yes; if (!yes) return; connect('pi'); if ($body && document.querySelector('[data-tab="race"][aria-selected="true"]')) render($body); });
 
   async function connect(kind) {
     if (app.link) await app.link.disconnect();
-    const lapMm = app.model.closure.near ? app.model.lanes.avg : 8000;
-    const link = kind === 'sim' ? new SimLink({ cars: 4, lapMm }) : new AppConnectLink();
+    const lapMm = app.model?.closure.near ? app.model.lanes.avg : 8000;
+    const link = kind === 'sim' ? new SimLink({ cars: 4, lapMm }) : kind === 'pi' ? new PiLink() : new AppConnectLink();
     app.link = link;
     link.onState = (s, d) => { app.raceConn = { s, d }; if (s === 'disconnected' || s === 'idle') { if (app.link === link && s === 'disconnected') toast(d || 'Disconnected'); } schedule(true); };
     link.onEvent = (ev) => {
@@ -58,11 +62,12 @@ export function createRacePanel(app) {
       <div class="group"><h3>${icon('flag')}Control Unit link</h3>
         <div id="raceConn"></div>
         <div class="rowbtns">
-          <button class="btn primary" data-rc="ble" ${bleSupported() ? '' : 'disabled'}>Connect AppConnect</button>
+          ${onPi ? '<button class="btn primary" data-rc="pi">Connect Pi Bluetooth</button>' : `<button class="btn primary" data-rc="ble" ${bleSupported() ? '' : 'disabled'}>Connect AppConnect</button>`}
           <button class="btn" data-rc="sim">Simulator</button>
           <button class="btn ghost" data-rc="off">Disconnect</button>
         </div>
-        ${bleSupported() ? '<p class="help">Switch the Control Unit on, plug in the AppConnect, then Connect and pick <b>Control_Unit</b>. Close the Carrera app first — the dongle talks to one phone at a time.</p>'
+        ${onPi ? '<p class="help">Running on the Raspberry Pi: the Pi holds the Bluetooth link to the AppConnect and reconnects by itself. Switch the Control Unit on and close the Carrera app — the dongle talks to one device at a time. Phones on the same Wi-Fi can open this page to watch.</p>'
+          : bleSupported() ? '<p class="help">Switch the Control Unit on, plug in the AppConnect, then Connect and pick <b>Control_Unit</b>. Close the Carrera app first — the dongle talks to one phone at a time.</p>'
           : '<p class="help"><b>This browser can’t do Bluetooth from a web page.</b> Use Chrome or Edge on Android, Windows, Mac or ChromeOS (on iPhone, a Web Bluetooth browser such as Bluefy). The simulator works anywhere.</p>'}
       </div>
       <div class="group"><h3>Race control</h3>

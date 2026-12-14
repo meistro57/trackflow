@@ -33,6 +33,7 @@ No account. No backend. No build step. No runtime dependencies.
 | :--- | :--- |
 | **🧩 Build** | Snap real Carrera pieces together on a scaled table. See used versus owned counts for every part. |
 | **✏️ Trace & fit** | Sketch your desired circuit or trace over a scaled photo. TrackFlow selects matching pieces and attempts to close the loop. |
+| **🖐️ Drag** | Grab any point on the track and pull it. The stretch around it is refit from the parts still on your shelf, and the rest of the loop stays put. |
 | **🎲 Generate** | Explore random closed layouts sized to your table using your inventory, with Control Unit, lane changes and pit lane placement. |
 
 ## More than a drawing tool
@@ -41,7 +42,7 @@ No account. No backend. No build step. No runtime dependencies.
 | :--- | :--- |
 | **Inventory shelf** | Track your collection and identify shortages before building. |
 | **Geometry checks** | Check closure, overlaps, table boundaries, inventory shortages and missing Control Unit. |
-| **Circuit statistics** | See lap length per lane, footprint, table utilisation and parts used. |
+| **Circuit statistics** | See lap length per lane, footprint, table utilisation and parts used. A gauge in the top bar shows what share of your shelf the layout uses. |
 | **Shopping list** | Calculate missing pieces in retail pack sizes. |
 | **Custom parts** | Add straight lengths or curved geometry to extend the catalogue. |
 | **Engineering units** | Work in metric or feet and inches to 1/16". |
@@ -84,6 +85,23 @@ Plug the Carrera **AppConnect** dongle (20030369) into the Control Unit, open Tr
 - **Simulator** runs a fake four-car race through the same protocol code, so the tab can be tried without hardware.
 - Protocol from [carreralib](https://github.com/tkem/carreralib) (MIT) — see `THIRD_PARTY.md`. Not an official Carrera product.
 
+## Raspberry Pi — a standalone race station
+
+A Raspberry Pi (3B+, 4 or 5; Raspberry Pi OS Bookworm or newer) can run TrackFlow on its own and talk to the AppConnect over **its own Bluetooth**. Chrome's Web Bluetooth is experimental on Linux, so the Pi doesn't rely on it: a small Python service (`pi/trackflow_pi.py`) serves the app and holds the Bluetooth link through BlueZ, and the Race tab talks to it over a local WebSocket.
+
+```bash
+git clone https://github.com/meistro57/trackflow.git
+cd trackflow
+./pi/install.sh --kiosk     # drop --kiosk if you don't want it full screen at login
+```
+
+- Installs `bluez`, a Python venv (bleak + aiohttp) and a `trackflow-pi` systemd service that starts at boot and restarts itself if it stops.
+- With the Control Unit switched on and the AppConnect plugged in, the Pi finds the dongle and connects by itself, with no pairing dialog. If the link drops it reconnects. The Race tab shows **Connect Pi Bluetooth** and is already connected when you open it.
+- `--kiosk` opens Chromium full screen on the Pi's screen at login — a touchscreen makes a neat pit-wall timing board.
+- Phones and laptops on the same network can open `http://<pi-address>:8093` to plan layouts or watch the timing board.
+- Logs: `journalctl -u trackflow-pi -f`. Update: `git pull && sudo systemctl restart trackflow-pi`. Remove: `./pi/install.sh --uninstall`.
+- Close the Carrera app on your phone first — the dongle talks to one device at a time.
+
 ## Part data
 
 Carrera's 1:24 / 1:32 system (DIGITAL 132, DIGITAL 124, EVOLUTION) shares one geometry. Internally TrackFlow works in millimetres, Carrera's own unit, and shows feet-inches to 1/16" (or metric).
@@ -114,6 +132,7 @@ A loop counts as **closed** within 10 mm and 2°, and **nearly closed** within 3
 ## How the smart parts work
 
 - **Fitter** (`js/fit.js`) — resamples and smooths the trace, then runs a beam search binned by progress along the trace: each partial chain tries every allowed piece, the new end is projected back onto the trace, and squared deviation is the cost. Only the best few chains per stretch of trace survive. For a loop, the finish is scored on meeting the start, and a short depth-first *closer* swaps the last 0–6 pieces for up to 5 others to pull the gap shut.
+- **Drag to reshape** (`js/reshape.js`) — finds the grab point's position along the track and bends the centerline toward the cursor with a smooth bump that fades out either side. Only the pieces under the bump are refit, with the fitter pinned to the entry pose of the first one and required to land on the exit pose of the last, using what's left on the shelf after the untouched pieces are counted. A small per-piece cost keeps it from stacking up short parts. If it can't land, the bump widens and it tries again. Loops are rotated so the window never wraps, then rotated back so start/finish stays put; Control Unit, lane changes and pit lane in the bent stretch are dropped back onto straight runs.
 - **Generator** (`js/generate.js`) — builds one random section that turns a net 360°/k and repeats it k times. That always lands exactly back on the start, so every candidate closes; candidates that overlap or leave the table are thrown out and the rest are scored for size, table use and variety. Freeform mode fits random blobs with the fitter instead. Same seed + same shelf = same layout.
 
 See `AGENTS.md` for the code map and conventions.

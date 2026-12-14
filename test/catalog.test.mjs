@@ -43,7 +43,7 @@ test('ramps climb half a deck each and the loop must come back down', () => {
   assert.ok(bad.issues.some((i) => i.title.startsWith('Loop ends at a different height')));
 });
 
-test('a deck of clearance lets track pass over track', () => {
+test('bridge parts pass over track below, except at a ramp foot', () => {
   const mk = (i, a, z, s0) => {
     const part = parts.get('20509');
     const pts = samplePiece(a, part, null, 30);
@@ -52,7 +52,8 @@ test('a deck of clearance lets track pass over track', () => {
   const cross = (zTop) => findOverlaps([mk(0, { x: 0, y: 0, h: 0 }, zTop, 0), mk(1, { x: 172, y: -172, h: Math.PI / 2 }, 0, 5000)], false, 6000);
   assert.equal(cross(0).size, 2);
   assert.equal(cross(1).size, 0);
-  assert.equal(cross(0.5).size, 2);
+  assert.equal(cross(0.2).size, 2); // foot of a ramp, still on the table
+  assert.equal(cross(0.5).size, 0); // bridge parts run over track below
   assert.equal(cross(0.7).size, 0);
 });
 
@@ -118,4 +119,20 @@ test('figure-8 over a crossing hump: no collision, back to table level', () => {
   assert.equal(m.endZ, 0);
   const flat = resolveLayout({ start: { x: 0, y: 0, h: Math.PI / 4 }, pieces: pcs.map((p) => p.sku === '20587' ? { sku: '20509' } : p) }, parts, {}, { unlimited: true });
   assert.ok(flat.overlaps.size > 0);
+});
+
+test('shoulder runs: one run per side, merged across start/finish, loop when all round', async () => {
+  const { shoulderRuns } = await import('../js/geometry.js');
+  const full = resolveLayout({ start: O, pieces: oval(), borders: 'full' }, parts, {}, { unlimited: true });
+  const fr = shoulderRuns(full.placed, true);
+  assert.equal(fr.length, 2);
+  assert.ok(fr.every((r) => r.loop));
+  assert.ok(Math.abs(fr[0].len - full.length) < 1);
+  const cur = resolveLayout({ start: O, pieces: oval(), borders: 'curves' }, parts, {}, { unlimited: true });
+  const cr = shoulderRuns(cur.placed, true);
+  // an oval has two curve ends, each bordered on the outside only
+  assert.equal(cr.length, 2);
+  assert.ok(cr.every((r) => !r.loop && r.pts.length > 3 && r.pts.at(-1).t === r.len));
+  // shoulder end pieces: two per run
+  assert.equal(cur.counts['20598'], 4);
 });

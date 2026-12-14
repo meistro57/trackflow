@@ -92,7 +92,13 @@ export const BORDER_MAP = {
   '20577': { out: '20567', in: '20590' }, '20571': { out: '20561', in: '20551' }, '20572': { out: '20562', in: '20591' },
   '20573': { out: '20563', in: '20592' }, '20578': { out: '20568', in: '20593' }, '20575': { out: '20565' },
 };
-export const BORDER_W = 40; // drawn shoulder width, mm
+// Shoulder geometry. Carrera's shoulders are about 99 mm wide: a grey run-off
+// with a red/white kerb along the track edge. End pieces (20598) ramp the
+// shoulder down to nothing at each end of a run.
+export const BORDER_W = 99;   // shoulder width beyond the track edge, mm
+export const KERB_W = 22;     // red/white kerb band along the track edge, mm
+export const KERB_STEP = 38;  // length of one red or white kerb block, mm
+export const BORDER_END = 115; // length an end piece takes to taper the shoulder to zero, mm
 
 /** Plain-curve skus the fitter and generator use by default (banked + specials are opt-in). */
 export const BASIC_SKUS = ['20509', '20611', '20612', '20577', '20571', '20572', '20573', '20578'];
