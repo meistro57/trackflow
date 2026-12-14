@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow semantic versioning (see `js/version.js`).
 
+## [1.3.2] - 2026-12-13
+
+### Changed
+- New layouts drive clockwise by default — the starter loop, generated loops (symmetric and freeform) and every alternative in the strip. A Direction switch on the Generate tab picks counter-clockwise instead. Same shapes as before, driven the other way, so an old seed gives the same track reversed. Layouts you already have are untouched; **Reverse** on the Build tab still flips one.
+
 ## [1.3.1] - 2026-12-13
 
 ### Added

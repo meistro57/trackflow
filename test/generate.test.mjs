@@ -55,3 +55,19 @@ test('freeform closes or explains', () => {
     assert.ok(m.closure.closed && !m.overlaps.size);
   } else assert.ok(g.msg);
 });
+
+test('loops drive clockwise by default, counter-clockwise on request', async () => {
+  const { loopTurn } = await import('../js/generate.js');
+  for (const fold of [2, 3, 'free']) {
+    const base = { parts, inventory: {}, unlimited: true, table: { w: 3658, h: 2134 }, seed: 21, fold, specials: { cu: true, lc: 1, pit: 0 }, attempts: 600 };
+    const cw = generateLayout(base);
+    assert.ok(cw.ok, cw.msg);
+    assert.ok(Math.abs(loopTurn(cw.pieces, parts) + 360) < 1e-6, `fold ${fold}: cw turn ${loopTurn(cw.pieces, parts)}`);
+    for (const a of cw.alts || []) assert.ok(loopTurn(a.pieces, parts) < 0, 'alternatives are clockwise too');
+    const m = resolveLayout({ start: cw.start, pieces: cw.pieces, table: base.table }, parts, {}, { unlimited: true });
+    assert.ok(m.closure.closed && !m.overlaps.size && !m.offTable.size, 'still closed, clean and on the table');
+    if (cw.pieces.some((x) => parts.get(x.sku).special === 'cu')) assert.equal(parts.get(cw.pieces[0].sku).special, 'cu', 'still starts at the Control Unit');
+    const ccw = generateLayout({ ...base, direction: 'ccw' });
+    assert.ok(Math.abs(loopTurn(ccw.pieces, parts) - 360) < 1e-6, `fold ${fold}: ccw`);
+  }
+});

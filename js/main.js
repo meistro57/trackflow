@@ -173,7 +173,7 @@ app.runGenerate = () => {
   toast('Rolling layouts…', 8000);
   setTimeout(() => {
     const seed = g.seed ? +g.seed : Math.floor(Math.random() * 1e9);
-    const r = generateLayout({ parts: app.parts, inventory: store.lib.inventory, unlimited: store.lib.unlimited, table: p.table, fold: g.fold === 'auto' || g.fold === 'free' ? g.fold : +g.fold, skus: g.skus, specials: g.specials, seed, minLength: g.minLength });
+    const r = generateLayout({ parts: app.parts, inventory: store.lib.inventory, unlimited: store.lib.unlimited, table: p.table, fold: g.fold === 'auto' || g.fold === 'free' ? g.fold : +g.fold, skus: g.skus, specials: g.specials, seed, minLength: g.minLength, direction: g.direction });
     app.genResult = r;
     if (r.ok) {
       r.picked = r.alts?.findIndex((a) => a.pieces.length === r.pieces.length && a.length === r.length) ?? -1;

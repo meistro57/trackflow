@@ -22,7 +22,7 @@ export function newProject() {
     trace: { pts: [], closed: false },
     bg: { data: '', x: 0, y: 0, w: 3658, h: 0, opacity: 0.5, show: true },
     fit: { skus: BASIC_SKUS.slice(), specials: false },
-    gen: { fold: 'auto', skus: BASIC_SKUS.slice(), specials: { cu: true, lc: 1, pit: 0 }, minLength: 2500, seed: '' },
+    gen: { fold: 'auto', direction: 'cw', skus: BASIC_SKUS.slice(), specials: { cu: true, lc: 1, pit: 0 }, minLength: 2500, seed: '' },
   };
 }
 

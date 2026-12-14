@@ -33,7 +33,7 @@ store.project + store.lib (inventory)
 | `js/ops.js` | Whole-layout edits: `rotateChainTo`, `reverseChain`, `mirrorChain`, `applySpecials` (CU / lane change / pit into straight runs). Pure. |
 | `js/fit.js` | `prepareTrace`, `fitTrace` (progress-binned beam search), `closeLoop`. Pure. |
 | `js/reshape.js` | Drag-to-reshape: `reshapeLayout` (local window refit, pinned both ends, inventory-limited), `bendPreview`. Pure. |
-| `js/generate.js` | `generateLayout` (k-fold symmetric + freeform), seeded `mulberry32`. Pure. |
+| `js/generate.js` | `generateLayout` (k-fold symmetric + freeform, `direction` cw default / ccw via `reverseChain` in `finish`), `loopTurn`, seeded `mulberry32`. Pure. |
 | `js/cu.js` | Control Unit protocol: command encoders, `parsePoll`, AppConnect `normalize`, BLE UUIDs. Pure; frames byte-checked against carreralib in `test/race.test.mjs`. |
 | `js/race.js` | Lap timing from timer events: `newRace`, `onEvent`, `standings`, `scaleMph`. Pure. |
 | `js/ble.js` | `AppConnectLink` (Web Bluetooth, one request in flight, poll loop), `PiLink` (same, relayed through the Pi service's WebSocket `/cu`), `piAvailable()`, and `SimLink` (fake CU speaking real frames). Browser only. |

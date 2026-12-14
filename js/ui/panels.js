@@ -168,6 +168,10 @@ export function createPanels(app) {
         <div class="seg" style="margin-top:10px">${folds.map(([k, n]) => `<button data-fold="${k}" aria-pressed="${String(g.fold) === k}">${n}</button>`).join('')}</div>
         <p class="help">Symmetric shapes repeat one random section 2, 3 or 4 times, so they always close dead-on. Freeform fits a random blob and keeps only loops that close within joint play.</p>
       </div>
+      <div class="group"><h3>${icon('reverse')}Direction</h3>
+        <div class="seg" style="margin-top:10px">${[['cw', 'Clockwise ↻'], ['ccw', 'Counter-clockwise ↺']].map(([k, n]) => `<button data-gdir="${k}" aria-pressed="${(g.direction || 'cw') === k}">${n}</button>`).join('')}</div>
+        <p class="help">Which way round the cars drive on new layouts. To turn a layout you already have, use <b>Reverse</b> on the Build tab.</p>
+      </div>
       <div class="group"><h3>Digital hardware</h3>
         <label class="inline-chk"><input type="checkbox" data-cu ${g.specials.cu ? 'checked' : ''}> Control Unit straight (30352)</label>
         <div class="grid2">
@@ -187,6 +191,7 @@ export function createPanels(app) {
     const q = (s) => $body.querySelector(s);
     const tblIn = (sel, key) => { q(sel).onchange = (e) => { const v = parseLen(e.target.value); if (!(v > 300)) { e.target.classList.add('bad'); return; } e.target.classList.remove('bad'); app.store.set((p) => { p.table[key] = v; }); e.target.value = len(v); }; };
     tblIn('[data-tw]', 'w'); tblIn('[data-th]', 'h');
+    $body.querySelectorAll('[data-gdir]').forEach((b) => { b.onclick = () => { app.store.set((p) => { p.gen.direction = b.dataset.gdir; }); renderGen(); update(); }; });
     $body.querySelectorAll('[data-fold]').forEach((b) => { b.onclick = () => { app.store.set((p) => { p.gen.fold = b.dataset.fold; }); renderGen(); update(); }; });
     q('[data-cu]').onchange = (e) => app.store.set((p) => { p.gen.specials.cu = e.target.checked; });
     bindNumin('lc', 0, 4, (v) => app.store.set((p) => { p.gen.specials.lc = v; }));

@@ -11,8 +11,8 @@
 // Freeform mode draws a random smooth blob inside the table and hands it to the
 // trace fitter, keeping only results whose loop closes.
 
-import { resolveLayout, centerStart, rad } from './geometry.js';
-import { applySpecials, rotateChainTo, cuIndex } from './ops.js';
+import { resolveLayout, centerStart, rad, turnOf } from './geometry.js';
+import { applySpecials, rotateChainTo, reverseChain, cuIndex } from './ops.js';
 import { fitTrace } from './fit.js';
 import { BASIC_SKUS } from './parts.js';
 
@@ -78,7 +78,8 @@ function buildSegment(rng, pool, curves, straights, T) {
 /**
  * Generate one layout.
  * opts: { parts, inventory, unlimited, table, fold: 'auto'|2|3|4|'free', skus,
- *         specials: {cu, lc, pit}, seed, attempts, time (ms safety cap), minLength (mm) }
+ *         specials: {cu, lc, pit}, seed, attempts, time (ms safety cap), minLength (mm),
+ *         direction: 'cw' (default) | 'ccw' — which way round the cars drive }
  * Returns { ok, start, pieces, score, fold, notes, seed } or { ok:false, msg }.
  */
 export function generateLayout(opts) {
@@ -93,9 +94,10 @@ export function generateLayout(opts) {
   const attempts = opts.attempts ?? 2500;
   const time = opts.time ?? 4000;
   const minLength = opts.minLength ?? 2500;
+  const direction = opts.direction === 'ccw' ? 'ccw' : 'cw';
   const t0 = Date.now();
 
-  if (opts.fold === 'free') return freeform({ ...opts, skus, have, rng, seed, specials, minLength });
+  if (opts.fold === 'free') return freeform({ ...opts, skus, have, rng, seed, specials, minLength, direction });
 
   const curves = skus.map((s) => parts.get(s)).filter((p) => p.kind === 'curve');
   const straights = skus.map((s) => parts.get(s)).filter((p) => p.kind === 'straight' && !p.special);
@@ -127,9 +129,9 @@ export function generateLayout(opts) {
     if (!best || score > best.score) best = c;
   }
   if (!best) return { ok: false, msg: 'No layout fit. Try a bigger table, more parts, or a different symmetry.', tries };
-  const alts = [...pool6.values()].sort((a, b) => b.score - a.score).slice(0, 6).map((c) => ({ ...c, ...finish(c.start, c.pieces, parts, table) }));
-  const fin = finish(best.start, best.pieces, parts, table);
-  return { ok: true, ...best, ...fin, alts, seed, tries };
+  const alts = [...pool6.values()].sort((a, b) => b.score - a.score).slice(0, 6).map((c) => ({ ...c, ...finish(c.start, c.pieces, parts, table, direction) }));
+  const fin = finish(best.start, best.pieces, parts, table, direction);
+  return { ok: true, ...best, ...fin, direction, alts, seed, tries };
 }
 
 /** Try a few rotations; return the first that sits on the table without overlaps. */
@@ -147,18 +149,28 @@ function place(pieces, parts, table, rng, inventory, unlimited) {
   return null;
 }
 
-/** Start the loop at the Control Unit and centre it on the table. */
-function finish(start, pieces, parts, table) {
-  const ci = cuIndex(pieces, parts);
+/** Net turn of a chain in degrees: +360 counter-clockwise, -360 clockwise. */
+export function loopTurn(pieces, parts) {
+  return pieces.reduce((a, p) => { const part = parts.get(p.sku); return part ? a + turnOf(part, p.dir, p.flip) * 180 / Math.PI : a; }, 0);
+}
+
+/**
+ * Drive the loop the asked-for way round (same track on the table, reversed if
+ * needed), start it at the Control Unit and centre it on the table.
+ */
+function finish(start, pieces, parts, table, direction = 'cw') {
   let r = { start, pieces };
-  if (ci > 0) r = rotateChainTo(start, pieces, parts, ci);
+  const t = loopTurn(pieces, parts);
+  if ((direction === 'cw' && t > 0) || (direction === 'ccw' && t < 0)) r = reverseChain(r.start, r.pieces, parts);
+  const ci = cuIndex(r.pieces, parts);
+  if (ci > 0) r = rotateChainTo(r.start, r.pieces, parts, ci);
   if (table) r.start = centerStart(r.start, r.pieces, parts, table);
   return r;
 }
 
 /** Freeform: random smooth blob traced by the fitter. */
 function freeform(o) {
-  const { parts, inventory, unlimited, table, rng, seed, specials, minLength } = o;
+  const { parts, inventory, unlimited, table, rng, seed, specials, minLength, direction } = o;
   const W = table?.w || 3600, H = table?.h || 2000;
   let best = null, tries = 0;
   while (tries < 12 || (!best && tries < 24)) {
@@ -181,6 +193,6 @@ function freeform(o) {
     if (!best || score > best.score) best = { score, start: fit.start, pieces: sp.pieces, notes: sp.notes, fold: 'free', length: m.length };
   }
   if (!best) return { ok: false, msg: 'Freeform could not close a loop with these parts. Symmetric mode always closes — try that, or add 1/3 and 1/4 straights so the fitter has fine adjustments.', tries };
-  const fin = finish(best.start, best.pieces, parts, table);
-  return { ok: true, ...best, ...fin, seed, tries };
+  const fin = finish(best.start, best.pieces, parts, table, direction);
+  return { ok: true, ...best, ...fin, direction, seed, tries };
 }

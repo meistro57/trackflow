@@ -34,7 +34,7 @@ No account. No backend. No build step. No runtime dependencies.
 | **🧩 Build** | Snap real Carrera pieces together on a scaled table. See used versus owned counts for every part. |
 | **✏️ Trace & fit** | Sketch your desired circuit or trace over a scaled photo. TrackFlow selects matching pieces and attempts to close the loop. |
 | **🖐️ Drag** | Grab any point on the track and pull it. The stretch around it is refit from the parts still on your shelf, and the rest of the loop stays put. |
-| **🎲 Generate** | Explore random closed layouts sized to your table using your inventory, with Control Unit, lane changes and pit lane placement. |
+| **🎲 Generate** | Explore random closed layouts sized to your table using your inventory, with Control Unit, lane changes and pit lane placement. Loops drive clockwise unless you pick counter-clockwise. |
 
 ## More than a drawing tool
 
